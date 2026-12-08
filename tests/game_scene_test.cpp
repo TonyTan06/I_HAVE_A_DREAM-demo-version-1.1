@@ -71,6 +71,7 @@ TEST(GameSceneTest, SavesPlayerProgressToAnInjectedPath) {
 TEST(GameSceneTest, InjectedJumpEntersPhysicsDuringTheSameFrame) {
     const std::filesystem::path savePath = makeSavePath("jump_update_test");
     GameScene scene(savePath);
+    ASSERT_TRUE(scene.startLevel());
     PlayerInputState input;
     input.jumpPressed = true;
 
@@ -87,6 +88,7 @@ TEST(GameSceneTest, InjectedJumpEntersPhysicsDuringTheSameFrame) {
 TEST(GameSceneTest, PlayerMovementIsClampedDuringTheSameFrame) {
     const std::filesystem::path savePath = makeSavePath("clamp_update_test");
     GameScene scene(savePath);
+    ASSERT_TRUE(scene.startLevel());
     PlayerInputState input;
     input.moveLeftHeld = true;
 
@@ -98,4 +100,28 @@ TEST(GameSceneTest, PlayerMovementIsClampedDuringTheSameFrame) {
     EXPECT_FLOAT_EQ(readFloatField(contents, "player_x"), 0.0F);
 
     removeSaveFile(savePath);
+}
+
+TEST(GameSceneTest, StartsInPreparingAndDoesNotAdvanceTheWorld) {
+    const std::filesystem::path savePath = makeSavePath("preparing_test");
+    GameScene scene(savePath);
+    PlayerInputState input;
+    input.moveLeftHeld = true;
+
+    EXPECT_EQ(scene.getLevelState(), LevelState::Preparing);
+    scene.updateWithInput(input, 1.0F);
+    ASSERT_EQ(scene.save(), SceneSaveResult::Success);
+
+    const std::string contents = readFile(savePath);
+    EXPECT_FLOAT_EQ(readFloatField(contents, "player_x"), 140.0F);
+
+    removeSaveFile(savePath);
+}
+
+TEST(GameSceneTest, StartLevelMovesToInProgressOnce) {
+    GameScene scene;
+
+    EXPECT_TRUE(scene.startLevel());
+    EXPECT_EQ(scene.getLevelState(), LevelState::InProgress);
+    EXPECT_FALSE(scene.startLevel());
 }

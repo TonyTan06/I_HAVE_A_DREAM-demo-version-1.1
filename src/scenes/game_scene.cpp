@@ -11,7 +11,8 @@ GameScene::GameScene()
 }
 
 GameScene::GameScene(std::filesystem::path saveFilePath)
-    : inputBindings_{},
+    : levelState_(LevelState::Preparing),
+      inputBindings_{},
       playerController_(inputBindings_),
       gameWorld_{},
       saveFilePath_(std::move(saveFilePath)),
@@ -23,11 +24,27 @@ GameScene::GameScene(std::filesystem::path saveFilePath)
 }
 
 bool GameScene::load() {
-    if (playerSpriteRenderer_.load("assets/移动.png")) return true;
+    bool loaded = playerSpriteRenderer_.load("assets/移动.png");
+    if (!loaded) {
+        const std::string executableRelativePath =
+            std::string(GetApplicationDirectory()) + "assets/移动.png";
+        loaded = playerSpriteRenderer_.load(executableRelativePath.c_str());
+    }
 
-    const std::string executableRelativePath =
-        std::string(GetApplicationDirectory()) + "assets/移动.png";
-    return playerSpriteRenderer_.load(executableRelativePath.c_str());
+    startLevel();
+    return loaded;
+}
+
+bool GameScene::startLevel() {
+    return levelState_.transitionTo(LevelState::InProgress);
+}
+
+LevelState GameScene::getLevelState() const {
+    return levelState_.getCurrentState();
+}
+
+const LevelStateMachine& GameScene::getLevelStateMachine() const {
+    return levelState_;
 }
 
 void GameScene::update(float deltaTime) {
@@ -39,14 +56,23 @@ void GameScene::updateWithInput(
     const PlayerInputState& input, float deltaTime) {
     updateTimer(damageTextElapsedTime_, deltaTime);
     updateTimer(attackEffectElapsedTime_, deltaTime);
+    // 准备阶段和胜负已定后不再推进世界模拟。
+    if (levelState_.getCurrentState() != LevelState::InProgress) return;
 
     const GameWorldFrameResult result =
         gameWorld_.update(input, deltaTime);
     handleFrameResult(result);
 }
 
-// 处理本帧 Scene 视觉反馈；全局 GameEvent 待有实际消费者时再接入。
+// 处理本帧 Scene 视觉反馈，并根据关卡事件切换 LevelState。
 void GameScene::handleFrameResult(const GameWorldFrameResult& result) {
+    for (const GameEvent event : result.events) {
+        if (event == GameEvent::LevelCompleted) {
+            levelState_.transitionTo(LevelState::Victory);
+        } else if (event == GameEvent::LevelFailed) {
+            levelState_.transitionTo(LevelState::Defeat);
+        }
+    }
     if (result.playerMeleeAttackPerformed) {
         attackEffectElapsedTime_ = ATTACK_EFFECT_LIFETIME;
     }

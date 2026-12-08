@@ -1,7 +1,8 @@
 #pragma once
 
+#include "engine/app_state.h"
+#include "engine/pause_controller.h"
 #include "engine/pause_menu.h"
-#include "engine/game_state.h"
 
 #include <memory>
 
@@ -20,18 +21,24 @@ public:
     int run();
     bool hasScene() const;
     bool isRunning() const;
-    GameState getGameState() const;
+    AppState getAppState() const;
+    bool isPaused() const;
     // 外部系统可查询和订阅，但不能通过 GameEngine 返回值切换状态。
-    const GameStateManager& getGameStateManager() const;
+    const AppStateMachine& getAppStateMachine() const;
+
+    // 本帧是否推进场景：只有在游戏中且没有任何暂停来源时才更新。
+    static bool shouldUpdateScene(AppState appState, bool isPaused);
 
 private:
     std::unique_ptr<Scene> currentScene_;
-    GameStateManager gameStateManager_;
+    AppStateMachine appState_;
+    PauseController pause_;
     PauseMenu pauseMenu_;
     bool windowInitialized_;
     bool running_;
 
     bool initializeWindow();
+    void openPauseMenu();
     void handlePauseMenuAction(PauseMenuAction action);
     void shutdown();
 };

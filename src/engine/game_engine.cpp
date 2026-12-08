@@ -9,7 +9,7 @@
 
 GameEngine::GameEngine(std::unique_ptr<Scene> initialScene)
     : currentScene_(std::move(initialScene)),
-      gameStateManager_(GameState::Booting),
+      appState_(AppState::Booting),
       windowInitialized_(false),
       running_(false) {
 }
@@ -22,15 +22,15 @@ GameEngine::~GameEngine() {
 
 int GameEngine::run() {
     if (currentScene_ == nullptr) {
-        gameStateManager_.transitionTo(GameState::Exiting);
+        appState_.transitionTo(AppState::Exiting);
         return EXIT_FAILURE;
     }
     if (!initializeWindow()) {
-        gameStateManager_.transitionTo(GameState::Exiting);
+        appState_.transitionTo(AppState::Exiting);
         return EXIT_FAILURE;
     }
 
-    gameStateManager_.transitionTo(GameState::Loading);
+    appState_.transitionTo(AppState::Loading);
     if (!currentScene_->load()) {
         TraceLog(
             LOG_WARNING,
@@ -38,18 +38,17 @@ int GameEngine::run() {
     }
 
     running_ = true;
-    gameStateManager_.transitionTo(GameState::Playing);
+    appState_.transitionTo(AppState::InGame);
     while (running_ && !WindowShouldClose()) {
         const float deltaTime = GetFrameTime();
-        if (gameStateManager_.getCurrentState() == GameState::Playing) {
-            if (IsKeyPressed(KEY_ESCAPE)) {
-                pauseMenu_.open();
-                gameStateManager_.transitionTo(GameState::Paused);
-            } else {
-                currentScene_->update(deltaTime);
-            }
-        } else if (
-            gameStateManager_.getCurrentState() == GameState::Paused) {
+        if (!pause_.isPaused() &&
+            (IsKeyPressed(KEY_ESCAPE) || !IsWindowFocused())) {
+            // Esc 或窗口失焦都直接弹出暂停菜单，回到窗口后由玩家选择继续。
+            openPauseMenu();
+        } else if (shouldUpdateScene(appState_.getCurrentState(),
+                                     pause_.isPaused())) {
+            currentScene_->update(deltaTime);
+        } else if (pause_.isPausedBy(PauseReason::PauseMenu)) {
             handlePauseMenuAction(pauseMenu_.updateFromDevices(deltaTime));
         }
 
@@ -57,13 +56,13 @@ int GameEngine::run() {
 
         BeginDrawing();
         currentScene_->draw();
-        if (gameStateManager_.getCurrentState() == GameState::Paused) {
+        if (pause_.isPausedBy(PauseReason::PauseMenu)) {
             pauseMenu_.draw(IsWindowFullscreen());
         }
         EndDrawing();
     }
     running_ = false;
-    gameStateManager_.transitionTo(GameState::Exiting);
+    appState_.transitionTo(AppState::Exiting);
 
     // 保证纹理等场景资源在 CloseWindow 前释放。
     currentScene_.reset();
@@ -79,12 +78,25 @@ bool GameEngine::isRunning() const {
     return running_;
 }
 
-GameState GameEngine::getGameState() const {
-    return gameStateManager_.getCurrentState();
+AppState GameEngine::getAppState() const {
+    return appState_.getCurrentState();
 }
 
-const GameStateManager& GameEngine::getGameStateManager() const {
-    return gameStateManager_;
+bool GameEngine::isPaused() const {
+    return pause_.isPaused();
+}
+
+const AppStateMachine& GameEngine::getAppStateMachine() const {
+    return appState_;
+}
+
+bool GameEngine::shouldUpdateScene(AppState appState, bool isPaused) {
+    return appState == AppState::InGame && !isPaused;
+}
+
+void GameEngine::openPauseMenu() {
+    pauseMenu_.open();
+    pause_.request(PauseReason::PauseMenu);
 }
 
 bool GameEngine::initializeWindow() {
@@ -108,7 +120,7 @@ void GameEngine::handlePauseMenuAction(PauseMenuAction action) {
         case PauseMenuAction::None:
             return;
         case PauseMenuAction::Resume:
-            gameStateManager_.transitionTo(GameState::Playing);
+            pause_.release(PauseReason::PauseMenu);
             return;
         case PauseMenuAction::Save: {
             const SceneSaveResult result = currentScene_->save();

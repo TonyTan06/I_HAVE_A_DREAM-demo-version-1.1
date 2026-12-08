@@ -43,22 +43,19 @@ main
 
 ## 游戏流程状态
 
-`GameEngine` 持有全局 `GameStateManager`。`GameState` 表示一个会持续一段时间的游戏阶段；角色移动、攻击、受伤等瞬时行为不属于全局游戏状态。
+完整设计见 `src/engine/state.md`。目前已实现引擎层的三类状态，每类只由一个模块拥有和修改，其他模块只读或订阅：
 
-| 状态 | 用途 |
-| --- | --- |
-| `Booting` | 引擎刚创建、窗口和资源尚未准备完成 |
-| `MainMenu` | 主菜单 |
-| `Loading` | 加载或切换场景 |
-| `Playing` | 正常游玩 |
-| `Paused` | 暂停 |
-| `Victory` | 胜利结算 |
-| `Defeat` | 失败结算 |
-| `Exiting` | 正在退出 |
+| 状态 | 取值 | 拥有者 |
+| --- | --- | --- |
+| `AppState`（`engine/app_state.h`） | `Booting`、`MainMenu`、`Loading`、`InGame`、`Exiting` | `GameEngine` |
+| 暂停（`engine/pause_controller.h`） | 按 `PauseReason` 记录暂停来源 | `GameEngine` 内的 `PauseController` |
+| `LevelState`（`scenes/level_state.h`） | `Preparing`、`InProgress`、`Victory`、`Defeat` | `GameScene` |
 
-当前版本启动时经历 `Booting → Loading → Playing`。游玩中按 `Esc` 会切换到 `Paused`，暂停期间角色、敌人、弹道、技能冷却和影子生命周期全部停止更新；继续游戏后回到 `Playing`。主菜单和胜负结算状态仍为后续场景预留。
+当前版本启动时 AppState 经历 `Booting → Loading → InGame`，退出时进入终态 `Exiting`。`GameScene` 加载完成后 LevelState 从 `Preparing` 进入 `InProgress`；只有 `InProgress` 时才推进世界。胜负条件尚未实现，收到 `GameEvent::LevelCompleted / LevelFailed` 时会切到 `Victory / Defeat`。
 
-状态真正改变时，`GameStateManager` 会发送包含前后状态的 `GameStateChangedEvent`。音乐、UI 等系统以后可以从 `GameEngine` 取得只读的状态管理器，通过 `addStateChangedListener()` 监听，并在不再需要时用返回的监听 ID 调用 `removeStateChangedListener()`；状态转换本身由引擎和后续场景管理流程负责。
+暂停不是 AppState：暂停期间仍是 `InGame`，只是引擎不再调用场景的 `update()`，角色、敌人、弹道、技能冷却和影子生命周期全部停止。游玩中按 `Esc` 或窗口失去焦点都会打开暂停菜单，选择继续后才恢复。
+
+两种状态都基于通用模板 `StateMachine<T>`（`engine/state_machine.h`）：每种状态都有一张允许的转换表，不允许的切换返回 `false` 且不发事件。状态真正改变时发送 `StateChangedEvent<T>`，音乐、UI 等系统可以通过 `GameEngine::getAppStateMachine()` 或 `GameScene::getLevelStateMachine()` 取得只读引用，用 `addStateChangedListener()` 监听，不再需要时用返回的 ID 调用 `removeStateChangedListener()`。
 
 ## 暂停菜单与存档
 
@@ -82,21 +79,55 @@ main
 # 背景：
 背景是中式朋克和赛博朋克的世界观下，人们考道兵作战。道兵是一群有科技支持的统一同质化的军队，使用符咒，铜钱和唐刀为武器，可以使用出一些类似于修仙里的能力，比如符文定神，开立场，回血，铜钱远程攻击，埋伏陷阱，唐刀劈砍格挡。
 
-#### 运行debug若有raylib报错，在终端运行以下代码：
-- rm -rf build
-- cmake -S . -B build/debug -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=OFF
+## 构建、运行与测试
 
-#### 在运行时请耐心等待，并保持网络良好，第一次启动慢是正常的（5-10分钟左右），debug完成后运行以下代码：
-- cmake -S . -B build
-- cmake --build build
-进度条到100%后接着下一步
-- ./build/I_HAVE_A_DREAM （Mac/Linux）
-- .\build\Debug\I_HAVE_A_DREAM.exe （Win）
-就可以启动游戏窗口了
-##### 第二次之后写完代码调试后就只用输入这两行：
-- cmake --build build
-- ./build/I_HAVE_A_DREAM （Mac/Linux）
-- .\build\Debug\I_HAVE_A_DREAM.exe （Win）
+### 准备工具
+
+- CMake 3.20 以上、Ninja、C++17 编译器。
+- macOS：安装 Xcode 命令行工具（`xcode-select --install`），再用 Homebrew 安装 `cmake` 和 `ninja`。
+- Linux：另外需要 `libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl1-mesa-dev`。
+- raylib 和 GoogleTest 优先使用 `third_party/` 下的本地副本，没有时会自动下载。第一次配置需要联网，可能要 5–10 分钟。
+
+### macOS（Apple Silicon）
+
+M1/M2/M3 等芯片的 Mac 必须使用 arm64 原生的 cmake 和 ninja。如果它们装在 `/usr/local/bin`（旧的 Intel 版 Homebrew），整个构建会在 Rosetta 下以 x86_64 运行，编译时报 `xcrun: error: unable to load libxcrun ... need 'x86_64'`。
+
+检查与修复：
+
+```bash
+file "$(which cmake)" "$(which ninja)"   # 应显示 arm64，而不是只有 x86_64
+uname -m                                  # 终端本身也应显示 arm64
+
+# 如果显示 x86_64：
+/opt/homebrew/bin/brew install cmake ninja   # 没有 /opt/homebrew 时先按 brew.sh 安装 Homebrew
+export PATH="/opt/homebrew/bin:$PATH"        # 可写进 ~/.zshrc
+rm -rf build                                 # 旧 build 目录记录了 x86_64 的工具路径，必须删除
+```
+
+另外确认终端没有勾选“使用 Rosetta 打开”。CMakeLists 在检测到 Rosetta 时会在配置阶段直接报错并给出提示。
+
+### 构建并运行
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build
+./build/I_HAVE_A_DREAM          # macOS / Linux
+.\build\I_HAVE_A_DREAM.exe       # Windows
+```
+
+之后改完代码只需要重新执行 `cmake --build build` 再运行。构建出错时，先 `rm -rf build` 再从配置那一步重来。
+
+### 运行测试
+
+测试默认不编译，需要打开 `ENABLE_TESTS`：
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DENABLE_TESTS=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+只跑某一组测试，例如：`ctest --test-dir build -R StateMachineTest`。
 
 ### 运行docker镜像
 

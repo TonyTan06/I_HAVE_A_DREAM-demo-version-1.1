@@ -1,5 +1,24 @@
 cmake_minimum_required(VERSION 3.20)
 
+# Apple Silicon 上如果用的是 Intel 版 cmake/ninja（例如 /usr/local/bin 下的旧 Homebrew），
+# 整个构建会在 Rosetta 下以 x86_64 运行，命令行工具的 xcrun 只有 arm64 版本，编译会报
+# "unable to load libxcrun ... need 'x86_64'"。这里在配置阶段提前给出明确提示。
+if(CMAKE_HOST_APPLE)
+    execute_process(
+        COMMAND sysctl -n sysctl.proc_translated
+        OUTPUT_VARIABLE I_HAVE_A_DREAM_ROSETTA
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(I_HAVE_A_DREAM_ROSETTA STREQUAL "1")
+        message(FATAL_ERROR
+            "CMake 正在 Rosetta（x86_64）下运行：${CMAKE_COMMAND}\n"
+            "请改用 arm64 原生的 cmake 和 ninja，例如：\n"
+            "  /opt/homebrew/bin/brew install cmake ninja\n"
+            "  export PATH=/opt/homebrew/bin:$PATH\n"
+            "然后删除 build 目录重新配置。详见 README 的“macOS（Apple Silicon）”一节。")
+    endif()
+endif()
+
 project(I_HAVE_A_DREAM VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -81,7 +100,7 @@ target_include_directories(game_domain PUBLIC
 
 add_library(game_app
     src/engine/game_engine.cpp
-    src/engine/game_state.cpp
+    src/engine/pause_controller.cpp
     src/engine/pause_menu.cpp
     src/scenes/game_scene.cpp
 )

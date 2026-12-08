@@ -1,6 +1,6 @@
 #include "engine/game_engine.h"
 #include "engine/scene.h"
-#include "game_state_listener_helpers.h"
+#include "state_listener_helpers.h"
 
 #include <gtest/gtest.h>
 
@@ -29,24 +29,33 @@ TEST(GameEngineTest, OwnsInjectedSceneBeforeRun) {
 
     EXPECT_TRUE(engine.hasScene());
     EXPECT_FALSE(engine.isRunning());
-    EXPECT_EQ(engine.getGameState(), GameState::Booting);
+    EXPECT_EQ(engine.getAppState(), AppState::Booting);
+    EXPECT_FALSE(engine.isPaused());
 }
 
 TEST(GameEngineTest, AcceptsMissingSceneWithoutOpeningWindow) {
     GameEngine engine(nullptr);
-    GameStateChangedEvent receivedEvent{
-        GameState::Booting, GameState::Booting};
+    AppStateChangedEvent receivedEvent{
+        AppState::Booting, AppState::Booting};
     int notificationCount = 0;
-    const GameStateManager::ListenerId listenerId =
-        engine.getGameStateManager().addStateChangedListener(
-            StateChangeRecorder{receivedEvent, notificationCount});
+    const AppStateMachine::ListenerId listenerId =
+        engine.getAppStateMachine().addStateChangedListener(
+            StateChangeRecorder<AppState>{receivedEvent, notificationCount});
 
     EXPECT_FALSE(engine.hasScene());
     EXPECT_NE(engine.run(), 0);
-    EXPECT_EQ(engine.getGameState(), GameState::Exiting);
+    EXPECT_EQ(engine.getAppState(), AppState::Exiting);
     EXPECT_EQ(notificationCount, 1);
-    EXPECT_EQ(receivedEvent.previousState, GameState::Booting);
-    EXPECT_EQ(receivedEvent.currentState, GameState::Exiting);
+    EXPECT_EQ(receivedEvent.previousState, AppState::Booting);
+    EXPECT_EQ(receivedEvent.currentState, AppState::Exiting);
     EXPECT_TRUE(
-        engine.getGameStateManager().removeStateChangedListener(listenerId));
+        engine.getAppStateMachine().removeStateChangedListener(listenerId));
+}
+
+TEST(GameEngineTest, UpdatesSceneOnlyWhileInGameAndNotPaused) {
+    EXPECT_TRUE(GameEngine::shouldUpdateScene(AppState::InGame, false));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::InGame, true));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Loading, false));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Booting, false));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Exiting, false));
 }
