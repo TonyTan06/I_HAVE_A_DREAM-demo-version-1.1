@@ -71,6 +71,7 @@ set(GAME_DOMAIN_SOURCES
     src/entities/character.cpp
     src/entities/enemy.cpp
     src/entities/enemies/melee_enemy.cpp
+    src/entities/enemies/training_enemy.cpp
     src/entities/enemies/ranged_enemy.cpp
     src/entities/item.cpp
     src/entities/player.cpp
