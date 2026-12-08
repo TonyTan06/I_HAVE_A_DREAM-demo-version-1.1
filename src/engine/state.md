@@ -44,6 +44,7 @@
 - PauseMenu（暂停菜单页面）
 - Settings（设置页面，可从主菜单或暂停菜单进入）
 - Results（显示关卡结果的结算页面）
+- Defeat（死亡页面：主角死亡演出结束后弹出，不能用 Esc 关闭。已实现为 `engine/defeat_menu.h`，目前由 GameEngine 直接管理，引入 UIPage 后再并入）
 
 ### LifeState（实体生命状态：由各实体自己管理，`entities/life_state.h`）【实体 PR】
 
@@ -88,6 +89,33 @@
 - 一直按住防御键，防御冷却一好就自动进入防御，不需要重新按下。
 - 以后加入攻击前后摇时重新整理这套流程。
 
+### AttackPhase（攻击阶段：Attacking 内部的细分，加入攻击动作和前后摇时引入）【以后】
+
+- Windup（前摇：已经出手，还没产生判定）
+- Active（判定中：刀光或子弹在这段时间生效）
+- Recovery（后摇：判定结束，动作还没收回）
+
+加入后要重新整理攻击、闪避、防御之间的打断规则。
+
+### SkillState（技能状态：每个技能各有一份，例如符文定神、开立场、回血）【以后】
+
+- Ready（可以释放）
+- Casting（正在施法，可能被打断）
+- Active（效果持续中，例如立场存在期间）
+- Cooldown（冷却中）
+
+### ShadowState（影子状态：由 ShadowManager 管理，目前用计时和空指针表示）【以后】
+
+- Recording（正在记录主角的移动，还没生成影子）
+- Active（影子存在，10 秒后消失）
+- Expired（影子已消失，等待重新开始记录）
+
+### TrapState（陷阱状态：由各个陷阱自己管理，做埋伏陷阱时引入）【以后】
+
+- Armed（已布置，等待触发）
+- Triggered（被触发，正在生效）
+- Spent（已失效，等待移除）
+
 ### EnemyAIState（敌人行为状态：由敌人 AI 管理，与 ActionState 同时存在）【以后，敌人行为确定后再做】
 
 - Idle（待机）
@@ -103,6 +131,7 @@ Invulnerable 已随实体 PR 实现为查询 `Character::isInvulnerable()`（Dod
 - Stunned（眩晕，暂时无法行动）
 - Slowed（减速）
 - Invulnerable（无敌，暂时免疫伤害）
+- Shielded（立场护盾：开立场后获得，与 Invulnerable 区分，例如只挡远程攻击）【以后，做开立场时引入】
 
 ### SceneTransition（场景切换：在 AppState 为 Loading 期间使用，有第二个场景时引入）【以后】
 
