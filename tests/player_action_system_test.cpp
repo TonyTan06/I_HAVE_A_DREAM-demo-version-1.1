@@ -114,3 +114,34 @@ TEST(PlayerActionSystemTest, DodgePressedWhileDefendingHeldDodges) {
     actions.applyActions(player, input, 0.0F);
     EXPECT_TRUE(player.isDefending());
 }
+
+namespace {
+
+// 主角目前只有 1 滴血，受击即死；测试里给 2 滴血，才能观察受击硬直。
+class TwoHealthPlayer final : public Player {
+public:
+    TwoHealthPlayer()
+        : Player("Player") {
+        health_ = 2;
+    }
+};
+
+} // namespace
+
+TEST(PlayerActionSystemTest, IgnoresAllInputWhileHurt) {
+    TwoHealthPlayer player;
+    PlayerActionSystem actions;
+    PlayerInputState input;
+    input.moveRightHeld = true;
+    input.jumpPressed = true;
+    input.meleeAttackHeld = true;
+    input.dodgePressed = true;
+
+    player.takeDamage();
+    ASSERT_EQ(player.getActionState(), ActionState::Hurt);
+    const auto result = actions.applyActions(player, input, 0.1F);
+    EXPECT_FLOAT_EQ(player.getX(), 140.0F);
+    EXPECT_TRUE(player.isGrounded());
+    EXPECT_FALSE(result.playerMeleeAttackRequested);
+    EXPECT_FALSE(player.isDodging());
+}

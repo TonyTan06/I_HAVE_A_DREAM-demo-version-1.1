@@ -29,6 +29,8 @@ public:
         float groundY,
         Color eyeColor,
         float attackRange) const;
+    // 仅供测试场景：在敌人血条上方显示距上次攻击的时间（秒，保留一位小数）。
+    void drawEnemyDebugInfo(const Enemy& enemy, float groundY) const;
 
 private:
     static void drawBackVerticalCooldownBar(

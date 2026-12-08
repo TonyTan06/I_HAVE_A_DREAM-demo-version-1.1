@@ -51,8 +51,18 @@ void CharacterRenderer::drawEnemy(
         static_cast<int>(enemyTop),
         static_cast<int>(enemyWidth),
         static_cast<int>(enemyHeight),
-        RED);
+        // 受击硬直期间身体变浅，表示正在受击且暂时无敌。
+        enemy.getActionState() == ActionState::Hurt
+            ? Color{255, 170, 170, 255}
+            : RED);
+    // 血条：灰色底，绿色部分为当前血量占满血的比例。
     DrawRectangle(barX, barY, static_cast<int>(enemyWidth), 5, DARKGRAY);
+    const int maxHealth = std::max(1, enemy.getMaxHealth());
+    const float healthRatio = std::clamp(
+        static_cast<float>(enemy.getHealth()) / static_cast<float>(maxHealth),
+        0.0F, 1.0F);
+    DrawRectangle(
+        barX, barY, static_cast<int>(enemyWidth * healthRatio), 5, GREEN);
 
     const float eyeX = enemy.isFacingRight() ? enemy.getX() + enemyWidth - 8.0F : enemy.getX() + 8.0F;
     DrawCircle(
@@ -63,6 +73,20 @@ void CharacterRenderer::drawEnemy(
     if (enemy.isPerformingMeleeAttack()) {
         drawEnemyBlade(enemy, groundY, attackRange);
     }
+}
+
+void CharacterRenderer::drawEnemyDebugInfo(
+    const Enemy& enemy, float groundY) const {
+    const float enemyTop = groundY - enemy.getHitboxHeight() - enemy.getY();
+    const char* text = TextFormat("%.1f", enemy.getTimeSinceLastAttack());
+    const int fontSize = 16;
+    const int textWidth = MeasureText(text, fontSize);
+    DrawText(
+        text,
+        static_cast<int>(enemy.getX() + (enemy.getHitboxWidth() - textWidth) / 2.0F),
+        static_cast<int>(enemyTop - 30.0F),
+        fontSize,
+        RAYWHITE);
 }
 
 void CharacterRenderer::drawBackVerticalCooldownBar(

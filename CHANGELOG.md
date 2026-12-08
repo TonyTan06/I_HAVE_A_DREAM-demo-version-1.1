@@ -5,6 +5,29 @@
 项目目前尚未创建正式的 Git Tag 或 GitHub Release，因此现阶段按照日期和开发阶段整理。
 较早的条目记录当时的实现；当前代码结构以最近的条目为准。
 
+## 2026-12-08：实体状态、敌人与死亡页面
+
+### 新增
+
+- `MovementState`（`Grounded`、`Rising`、`Falling`）替换 `Character::isGrounded_`，由竖直速度推导。
+- `LifeState`（`Alive`、`Dying`、`Dead`）：血量归零先进入死亡演出，主角 1 秒、敌人 0.5 秒（暂定）。死亡演出中不能行动、不能被选为目标。
+- `ActionState`（`None`、`Attacking`、`Blocking`、`Dodging`、`Hurt`）替换 `Player::isDefending_`、`isDodging_`，动作互斥，所有动作计时都在角色自己身上。攻击持续 0.15 秒，敌人受击硬直 0.3 秒。
+- `Character::isInvulnerable()`：闪避或受击硬直期间无敌，攻击和子弹都会穿过。
+- 死亡页面 `DefeatMenu`：主角死亡演出结束后弹出，`CONTINUE` 暂时回到出生点重开，`SAVE & QUIT` 保存后退出；不能用 `Esc` 关闭。
+- `Scene` 接口新增 `isDefeated()`、`restartLevel()`；`GameScene::restartLevel()` 复活主角并重新布置敌人。
+- 测试场景加入 `MeleeEnemy`（左，每 0.1 秒近战，用于测试受击硬直）和 `RangedEnemy`（右，每 2 秒远程，子弹飞 250 像素），都是 3 滴血、站着不动。
+
+### 调整
+
+- 主角死亡后不再当帧自动复活：进入 Dying 时发 `PlayerDied`，进入 Dead 时发 `LevelFailed`，关卡切到 `Defeat`。
+- 死亡后保存时写入出生点位置和基础生命，避免以后读档直接死亡。
+- 近战和远程改为按住连续攻击：输入字段改名为 `meleeAttackHeld`、`rangedAttackHeld`。
+- 防御与闪避互斥：防御中按闪避立刻闪避；闪避结束后按住防御直接进入防御；攻击的 0.15 秒内不能防御，闪避中不能攻击。
+- 删除 `GameScene` 的刀光计时器，刀光改为读取角色的近战 `Attacking` 状态，敌人挥刀也会显示。
+- `EnemyAIState` 改为【以后】，等敌人行为确定后再做。
+- 主角远程攻击距离从 240 提高到 720 像素。删除 `GameWorld` 的 500 像素弹道上限，子弹飞行距离只由发射者的远程攻击距离决定。
+- 敌人远程攻击只要索敌范围内有目标就会开火，远程攻击距离只决定子弹飞多远。
+
 ## 2026-09-16：GameState、GameEvent 与帧反馈
 
 ### 新增

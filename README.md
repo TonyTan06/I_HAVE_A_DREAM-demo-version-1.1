@@ -57,6 +57,22 @@ main
 
 两种状态都基于通用模板 `StateMachine<T>`（`engine/state_machine.h`）：每种状态都有一张允许的转换表，不允许的切换返回 `false` 且不发事件。状态真正改变时发送 `StateChangedEvent<T>`，音乐、UI 等系统可以通过 `GameEngine::getAppStateMachine()` 或 `GameScene::getLevelStateMachine()` 取得只读引用，用 `addStateChangedListener()` 监听，不再需要时用返回的 ID 调用 `removeStateChangedListener()`。
 
+## 实体状态
+
+每个角色（`Character`）自己拥有三类状态，设计细节见 `src/engine/state.md`：
+
+| 状态 | 取值 | 说明 |
+| --- | --- | --- |
+| `MovementState`（`entities/movement_state.h`） | `Grounded`、`Rising`、`Falling` | 由物理每帧推导；`isGrounded()` 由它得出 |
+| `LifeState`（`entities/life_state.h`） | `Alive`、`Dying`、`Dead` | 血量归零先进入死亡演出（主角 1 秒、敌人 0.5 秒）；`isAlive()` 只在 `Alive` 时为 true |
+| `ActionState`（`entities/action_state.h`） | `None`、`Attacking`、`Blocking`、`Dodging`、`Hurt` | 互斥，所有动作计时在角色自己身上；`isDefending()`、`isDodging()` 由它得出 |
+
+闪避和受击硬直期间 `isInvulnerable()` 为 true，攻击和子弹都会穿过。`LifeState`、`ActionState` 同样基于 `StateMachine<T>`，可以通过 `getLifeStateMachine()`、`getActionStateMachine()` 订阅变化。
+
+主角死亡演出结束后关卡进入 `Defeat`，弹出死亡页面（`engine/defeat_menu.h`）：`CONTINUE` 暂时回到出生点重开本关，`SAVE & QUIT` 与暂停菜单相同。死亡页面不能用 `Esc` 关闭。
+
+测试场景左右各有一个敌人（`entities/enemies/`）：左边的 `MeleeEnemy` 每 0.1 秒挥一次刀（用于测试受击硬直），右边的 `RangedEnemy` 每 2 秒射一发子弹（飞 250 像素），都不会移动。主角远程攻击距离为 720 像素。子弹飞多远由发射者的远程攻击距离决定。
+
 ## 暂停菜单与存档
 
 游玩中按 `Esc` 打开暂停菜单。菜单提供四个选项：

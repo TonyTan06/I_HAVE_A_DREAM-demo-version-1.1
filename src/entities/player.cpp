@@ -27,7 +27,7 @@ Player::Player(std::string name)
         hitboxHeight_ = SPRITE_FRAME_HEIGHT;
         jumpInitialVelocity_ = 360.0F;
         meleeAttackRange_ = 48.0F;
-        rangedAttackRange_ = 240.0F;
+        rangedAttackRange_ = 720.0F;
 
         health_ = BASE_HEALTH;
         maxJumpCount_ = 2;

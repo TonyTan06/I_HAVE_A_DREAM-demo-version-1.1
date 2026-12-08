@@ -33,7 +33,8 @@ public:
                                    float platformY) const;
     AttackResult enemyMeleeAttack(Enemy& enemy, Player& player,
                                   float platformY) const;
-    // 完成敌人的远程范围与攻击冷却判定；弹道参数仍由上层配置。
+    // 敌人具备远程能力、索敌范围内有目标且冷却完成时开火。
+    // 远程攻击距离决定子弹能飞多远（由 GameWorld 生成弹道时使用），不限制开火。
     RangedAttackResult tryEnemyRangedAttack(
         Enemy& enemy, Player& player) const;
 

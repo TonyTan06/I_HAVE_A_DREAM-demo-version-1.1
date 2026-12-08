@@ -8,7 +8,8 @@
 Enemy::Enemy(std::string name)
     : Character(std::move(name)),
 
-      detectionRange_(0.0F) //检测范围
+      detectionRange_(0.0F), //检测范围
+      maxHealth_(health_)
 
 {
     setGravityScale(1.0F);
@@ -45,5 +46,10 @@ void Enemy::update(float deltaTime, float worldGravity)
 float Enemy::getDetectionRange() const
 {
     return detectionRange_;
+}
+
+int Enemy::getMaxHealth() const
+{
+    return maxHealth_;
 }
 

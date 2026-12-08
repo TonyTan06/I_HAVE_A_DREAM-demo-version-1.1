@@ -70,6 +70,11 @@ public:
     const ActionStateMachine& getActionStateMachine() const;
     // 正在进行的攻击是否为近战；用于只在近战时绘制刀光。
     bool isPerformingMeleeAttack() const;
+    // 距离上一次出手（近战或远程）过了多久；还没出过手时从 0 开始累计，单位：秒
+    float getTimeSinceLastAttack() const;
+    // 闪避或受击硬直期间无敌：不会被选为目标，攻击和子弹都会穿过。
+    bool isInvulnerable() const;
+    float getHurtDuration() const; // 受击硬直时长，单位：秒
 
     virtual ~Character() = default;
 
@@ -77,6 +82,8 @@ public:
     static constexpr float DEFAULT_DYING_DURATION = 0.5F;
     // 一次攻击动作（近战或远程）的持续时间（暂定，以后可能随攻速变化），单位：秒
     static constexpr float ATTACK_DURATION = 0.15F;
+    // 未单独设置时的受击硬直时长（敌人 0.3 秒），单位：秒
+    static constexpr float DEFAULT_HURT_DURATION = 0.3F;
 
 protected:
     std::string name_; //角色名字
@@ -99,6 +106,7 @@ protected:
     //不同角色可以设置不同的重力倍率，影响跳跃高度和下落速度
     float dyingDuration_; // 死亡演出时长；不同实体可以不同，单位：秒
     float dyingElapsedTime_; // 当前死亡演出已进行的时间，单位：秒
+    float hurtDuration_; // 受击硬直时长；不同实体可以不同，单位：秒
     float meleeAttackRange_; // 近战攻击的有效范围，单位：像素
     float rangedAttackRange_; // 远程攻击的有效范围，单位：像素
 
@@ -113,11 +121,14 @@ protected:
     ActionStateMachine actionState_; // 当前动作；各动作互斥
     float actionElapsedTime_; // 当前动作已进行的时间，进入新动作时清零，单位：秒
     bool currentAttackIsMelee_; // Attacking 期间区分近战和远程
+    float timeSinceLastAttack_; // 距离上一次出手的时间，单位：秒
 
     // 空中时按竖直速度刷新上升或下落；落地状态只由 land/landAtHeight 设置。
     void refreshAirborneMovementState();
     // 血量归零时开始死亡演出；已经不在 Alive 时不做任何事。
     void beginDyingIfOutOfHealth();
+    // 受到伤害后：血量归零进入死亡演出，否则进入受击硬直。
+    void reactToDamage();
     // 从 Dead 回到 Alive 并清空死亡计时；返回是否真的复活。
     bool reviveFromDead();
     // 尝试切换到新动作；成功时清零动作计时。

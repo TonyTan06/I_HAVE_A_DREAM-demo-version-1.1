@@ -136,6 +136,8 @@ void GameScene::draw() const {
             characterRenderer_.drawEnemy(
                 *enemy, ground.y, BLUE,
                 enemy->getMeleeAttackRange());
+            // 测试场景专用：显示距上次攻击的时间。
+            characterRenderer_.drawEnemyDebugInfo(*enemy, ground.y);
         }
     }
 

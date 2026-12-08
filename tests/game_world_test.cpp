@@ -117,3 +117,17 @@ TEST(GameWorldTest, AddEnemyIgnoresNullAndClearRemovesAll) {
     world.clearEnemies();
     EXPECT_TRUE(world.getEnemies().empty());
 }
+
+TEST(GameWorldTest, ProjectileTravelsTheShootersRangedRange) {
+    GameWorld world;
+    PlayerInputState input;
+    input.rangedAttackHeld = true;
+    world.update(input, 0.0F);
+    ASSERT_EQ(world.getProjectileSystem().getProjectileCount(), 1U);
+
+    // 子弹速度 300 像素/秒，720 像素需要 2.4 秒。
+    world.update(PlayerInputState{}, 2.3F);
+    EXPECT_EQ(world.getProjectileSystem().getProjectileCount(), 1U);
+    world.update(PlayerInputState{}, 0.2F);
+    EXPECT_EQ(world.getProjectileSystem().getProjectileCount(), 0U);
+}

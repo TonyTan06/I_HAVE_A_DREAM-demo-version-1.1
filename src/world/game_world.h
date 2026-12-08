@@ -75,7 +75,6 @@ private:
     static constexpr float WORLD_GRAVITY = 980.0F;
     static constexpr float PROJECTILE_RADIUS = 4.0F;
     static constexpr float PROJECTILE_SPEED = 300.0F;
-    static constexpr float PROJECTILE_MAX_DISTANCE = 500.0F;
 
     void updateCharacterPhysics(Character& character, float deltaTime);
     void updatePlayerPhysics(float deltaTime);

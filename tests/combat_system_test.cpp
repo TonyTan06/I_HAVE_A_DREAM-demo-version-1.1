@@ -73,3 +73,27 @@ TEST(CombatSystemTest, HitboxesUseCharacterRangesWithoutSystemLimits) {
     EXPECT_FLOAT_EQ(melee.width, 48.0F);
     EXPECT_FLOAT_EQ(defense.width, 16.0F);
 }
+
+TEST(CombatSystemTest, HurtEnemyCannotBeHitAgainByMelee) {
+    Player player("Player");
+    TestEnemy enemy; // 2 点血
+    enemy.setPosition(236.0F, 0.0F);
+    enemy.takeDamage();
+    ASSERT_TRUE(enemy.isInvulnerable());
+    CombatSystem combat;
+
+    const auto result = combat.playerMeleeAttack(player, {&enemy}, 360.0F);
+    EXPECT_TRUE(result.attackPerformed);
+    EXPECT_FALSE(result.hit);
+    EXPECT_EQ(enemy.getHealth(), 1);
+}
+
+TEST(CombatSystemTest, DodgingPlayerIsNotChosenAsTarget) {
+    Player player("Player");
+    TestEnemy enemy;
+    enemy.setPosition(100.0F, 0.0F);
+    CombatSystem combat;
+    ASSERT_TRUE(player.startDodge(true));
+
+    EXPECT_EQ(combat.findNearestEnemyTarget(enemy, player), nullptr);
+}

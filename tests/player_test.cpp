@@ -14,6 +14,8 @@ TEST(PlayerTest, ReviveRestoresOneHealthAndClearsPendingAction) {
     ASSERT_TRUE(player.rangedAttack());
     ASSERT_TRUE(player.tryBeginMeleeAttack());
     ASSERT_TRUE(player.startDodge(true));
+    // 闪避期间无敌，等闪避结束后再受伤。
+    player.update(Player::DODGE_DURATION, 980.0F);
     player.takeDamage();
     ASSERT_FALSE(player.isAlive());
     EXPECT_FALSE(player.revive()); // 死亡演出中不能复活
@@ -133,4 +135,9 @@ TEST(PlayerTest, CannotAttackWhileDodging) {
     ASSERT_TRUE(player.startDodge(true));
     EXPECT_FALSE(player.tryBeginMeleeAttack());
     EXPECT_FALSE(player.rangedAttack());
+}
+
+TEST(PlayerTest, RangedAttackReaches720Pixels) {
+    Player player("Player");
+    EXPECT_FLOAT_EQ(player.getRangedAttackRange(), 720.0F);
 }

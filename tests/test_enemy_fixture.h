@@ -8,6 +8,7 @@ public:
     TestEnemy()
         : Enemy("Test Enemy") {
         health_ = 2;
+        maxHealth_ = 2;
         setHitboxSize(20.0F, 40.0F);
         detectionRange_ = 200.0F;
         meleeAttackRange_ = 16.0F;

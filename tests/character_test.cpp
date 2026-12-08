@@ -139,3 +139,32 @@ TEST(CharacterTest, DyingClearsTheCurrentAction) {
     character.takeDamage();
     EXPECT_EQ(character.getActionState(), ActionState::None);
 }
+
+TEST(CharacterTest, FatalHitGoesStraightToDyingWithoutHurt) {
+    Character character("Character"); // 1 滴血
+    character.takeTrueDamage();
+    EXPECT_EQ(character.getActionState(), ActionState::None);
+    EXPECT_EQ(character.getLifeState(), LifeState::Dying);
+}
+
+TEST(CharacterTest, DodgingCharacterTakesNoDamage) {
+    Player player("Player");
+    ASSERT_TRUE(player.startDodge(true));
+    EXPECT_TRUE(player.isInvulnerable());
+    player.takeDamage();
+    player.takeTrueDamage();
+    EXPECT_TRUE(player.isAlive());
+    EXPECT_EQ(player.getHealth(), 1);
+}
+
+TEST(CharacterTest, TracksTimeSinceLastAttack) {
+    Character character("Character");
+    EXPECT_FLOAT_EQ(character.getTimeSinceLastAttack(), 0.0F);
+    character.update(0.5F, 980.0F);
+    EXPECT_FLOAT_EQ(character.getTimeSinceLastAttack(), 0.5F);
+
+    ASSERT_TRUE(character.tryBeginMeleeAttack());
+    EXPECT_FLOAT_EQ(character.getTimeSinceLastAttack(), 0.0F);
+    character.update(0.3F, 980.0F);
+    EXPECT_FLOAT_EQ(character.getTimeSinceLastAttack(), 0.3F);
+}

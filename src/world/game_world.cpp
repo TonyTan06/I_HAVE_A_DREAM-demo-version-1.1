@@ -117,7 +117,7 @@ void GameWorld::spawnFriendlyProjectile(Player& attacker) {
             attacker.getY(),
         direction,
         PROJECTILE_SPEED,
-        std::min(PROJECTILE_MAX_DISTANCE, attacker.getRangedAttackRange()),
+        attacker.getRangedAttackRange(), // 子弹飞行距离由角色的远程攻击距离决定
         PROJECTILE_RADIUS,
         1.0F, // TODO: remove the legacy SpawnInfo.damage field with save/UI migration.
         Faction::Friendly,
@@ -136,7 +136,7 @@ void GameWorld::spawnEnemyProjectile(Enemy& attacker) {
             attacker.getY(),
         direction,
         PROJECTILE_SPEED,
-        std::min(PROJECTILE_MAX_DISTANCE, attacker.getRangedAttackRange()),
+        attacker.getRangedAttackRange(), // 子弹飞行距离由角色的远程攻击距离决定
         PROJECTILE_RADIUS,
         1.0F,
         Faction::Enemy,
@@ -172,7 +172,7 @@ void GameWorld::updateProjectiles(
     targets.push_back(ProjectileSystem::Target{
         &player_,
         makeCharacterHitbox(player_),
-        player_.isDodging(),
+        player_.isInvulnerable(),
         player_.isDefending(),
         combatSystem_.makePlayerDefenseHitbox(player_, groundPlatform_.y),
         PlayerBlockAttempt{&player_}});
@@ -180,7 +180,7 @@ void GameWorld::updateProjectiles(
         if (!enemy) continue;
         targets.push_back(ProjectileSystem::Target{
             enemy.get(), makeCharacterHitbox(*enemy),
-            false, false, Rectangle{}, {}});
+            enemy->isInvulnerable(), false, Rectangle{}, {}});
     }
 
     const std::vector<ProjectileSystem::Impact> impacts =

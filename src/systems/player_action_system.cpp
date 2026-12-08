@@ -9,8 +9,8 @@ PlayerActionFrameResult PlayerActionSystem::applyActions(
     const HorizontalDirection horizontalDirection =
         resolveHorizontalDirection(input);
     PlayerActionFrameResult result;
-    // 死亡演出中和死亡后忽略所有操作。
-    if (!player.isAlive()) {
+    // 死亡演出、死亡后和受击硬直期间忽略所有操作（包括移动和跳跃）。
+    if (!player.isAlive() || player.getActionState() == ActionState::Hurt) {
         player.stopMovingHorizontally();
         return result;
     }

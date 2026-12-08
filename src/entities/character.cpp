@@ -22,6 +22,7 @@ Character::Character(std::string name)
       gravityScale_(1.0F),
       dyingDuration_(DEFAULT_DYING_DURATION),
       dyingElapsedTime_(0.0F),
+      hurtDuration_(DEFAULT_HURT_DURATION),
       meleeAttackRange_(0.0F),
       rangedAttackRange_(0.0F),
 
@@ -35,7 +36,8 @@ Character::Character(std::string name)
       lifeState_(LifeState::Alive),
       actionState_(ActionState::None),
       actionElapsedTime_(0.0F),
-      currentAttackIsMelee_(false)
+      currentAttackIsMelee_(false),
+      timeSinceLastAttack_(0.0F)
 {
 } //输入角色名字就创建了，里面包含基础属性，具体数值不在这里调整，这只是通用配置。
 
@@ -62,19 +64,18 @@ void Character::jump() {
 } //跳跃
 
 void Character::takeDamage() {
-    if (!isAlive()) return;
+    if (!isAlive() || isInvulnerable()) return;
     if (shield_ > 0) {
         shield_ -= 1;
-        return;
     }
     else if (health_ > 0) health_ -= 1;
-    beginDyingIfOutOfHealth();
+    reactToDamage();
 } //受击伤害
 
 void Character::takeTrueDamage() {
-    if (!isAlive()) return;
+    if (!isAlive() || isInvulnerable()) return;
     if (health_ > 0) health_ -= 1;
-    beginDyingIfOutOfHealth();
+    reactToDamage();
 }
 
 void Character::update(float deltaTime, float worldGravity) {
@@ -86,8 +87,12 @@ void Character::update(float deltaTime, float worldGravity) {
         rangedAttackCooldownRemaining_ = std::max(0.0F, rangedAttackCooldownRemaining_ - clampedDeltaTime);
 
         actionElapsedTime_ += clampedDeltaTime;
-        if (getActionState() == ActionState::Attacking &&
-            actionElapsedTime_ >= ATTACK_DURATION) {
+        timeSinceLastAttack_ += clampedDeltaTime;
+        const ActionState action = getActionState();
+        if ((action == ActionState::Attacking &&
+             actionElapsedTime_ >= ATTACK_DURATION) ||
+            (action == ActionState::Hurt &&
+             actionElapsedTime_ >= hurtDuration_)) {
             endAction();
         }
     }
@@ -155,6 +160,7 @@ bool Character::tryBeginMeleeAttack() {
     beginAction(ActionState::Attacking);
     actionElapsedTime_ = 0.0F; // 攻击中再次出手时重新计时
     currentAttackIsMelee_ = true;
+    timeSinceLastAttack_ = 0.0F;
     return true;
 }
 
@@ -165,6 +171,7 @@ bool Character::tryBeginRangedAttack() {
     beginAction(ActionState::Attacking);
     actionElapsedTime_ = 0.0F; // 攻击中再次出手时重新计时
     currentAttackIsMelee_ = false;
+    timeSinceLastAttack_ = 0.0F;
     return true;
 }
 
@@ -287,6 +294,29 @@ const ActionStateMachine& Character::getActionStateMachine() const {
 
 bool Character::isPerformingMeleeAttack() const {
     return getActionState() == ActionState::Attacking && currentAttackIsMelee_;
+}
+
+float Character::getTimeSinceLastAttack() const {
+    return timeSinceLastAttack_;
+}
+
+bool Character::isInvulnerable() const {
+    const ActionState action = getActionState();
+    return action == ActionState::Dodging || action == ActionState::Hurt;
+}
+
+float Character::getHurtDuration() const {
+    return hurtDuration_;
+}
+
+void Character::reactToDamage() {
+    beginDyingIfOutOfHealth();
+    if (!isAlive()) return;
+
+    // 攻击、防御都会被受击打断；硬直期间站着不动。
+    if (beginAction(ActionState::Hurt)) {
+        stopMovingHorizontally();
+    }
 }
 
 bool Character::beginAction(ActionState action) {

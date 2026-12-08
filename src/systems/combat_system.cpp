@@ -11,7 +11,7 @@ Character* CombatSystem::findNearestEnemyTarget(
     considerTarget(
         enemy,
         player,
-        player.isDodging(),
+        player.isInvulnerable(),
         nearestTarget,
         nearestDistance);
     return nearestTarget;
@@ -50,7 +50,7 @@ CombatSystem::AttackResult CombatSystem::playerMeleeAttack(
 
     for (Enemy* enemy : enemies) {
         if (target != nullptr) break;
-        if (enemy == nullptr || !enemy->isAlive()) continue;
+        if (enemy == nullptr || !enemy->isAlive() || enemy->isInvulnerable()) continue;
         const Rectangle enemyHitbox = makeCharacterHitbox(*enemy, platformY);
         if (CheckCollisionRecs(attackHitbox, enemyHitbox)) {
             target = enemy;
@@ -102,9 +102,7 @@ CombatSystem::RangedAttackResult CombatSystem::tryEnemyRangedAttack(
         return RangedAttackResult{false, nullptr};
     }
     Character* target = findNearestEnemyTarget(enemy, player);
-    if (target == nullptr ||
-        std::abs(target->getX() - enemy.getX()) >
-            enemy.getRangedAttackRange()) {
+    if (target == nullptr) {
         return RangedAttackResult{false, nullptr};
     }
 

@@ -1,8 +1,9 @@
 #include "entities/enemies/melee_enemy.h"
 
 MeleeEnemy::MeleeEnemy()
-    : Enemy("MELEE_ENEMY") {
+    : TrainingEnemy("MELEE_ENEMY") {
     health_ = BASE_HEALTH;
+    maxHealth_ = BASE_HEALTH;
     setHitboxSize(HITBOX_WIDTH, HITBOX_HEIGHT);
     meleeAttackInterval_ = ATTACK_INTERVAL;
     meleeAttackRange_ = MELEE_RANGE;
