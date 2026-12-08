@@ -7,7 +7,7 @@
 // 关卡胜负由各场景的 LevelState 管理，详见 engine/state.md。
 enum class AppState {
     Booting,  // 初始化窗口、引擎和基础系统
-    MainMenu, // 主菜单（有主菜单场景后启用）
+    MainMenu, // 主页面（启动后进入，见 engine/main_menu.h）
     Loading,  // 加载存档、关卡或切换场景
     InGame,   // 已进入游戏，包含游玩、剧情和结算
     Exiting   // 释放资源并退出，终态

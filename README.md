@@ -51,7 +51,7 @@ main
 | 暂停（`engine/pause_controller.h`） | 按 `PauseReason` 记录暂停来源 | `GameEngine` 内的 `PauseController` |
 | `LevelState`（`scenes/level_state.h`） | `Preparing`、`InProgress`、`Victory`、`Defeat` | `GameScene` |
 
-当前版本启动时 AppState 经历 `Booting → Loading → InGame`，退出时进入终态 `Exiting`。`GameScene` 加载完成后 LevelState 从 `Preparing` 进入 `InProgress`；只有 `InProgress` 时才推进世界。胜负条件尚未实现，收到 `GameEvent::LevelCompleted / LevelFailed` 时会切到 `Victory / Defeat`。
+当前版本启动时 AppState 先进入 `MainMenu`（主页面），点 `TRAINING` 后经历 `MainMenu → Loading → InGame`，退出时进入终态 `Exiting`。`GameScene` 加载完成后 LevelState 从 `Preparing` 进入 `InProgress`；只有 `InProgress` 时才推进世界。胜负条件尚未实现，收到 `GameEvent::LevelCompleted / LevelFailed` 时会切到 `Victory / Defeat`。
 
 暂停不是 AppState：暂停期间仍是 `InGame`，只是引擎不再调用场景的 `update()`，角色、敌人、弹道、技能冷却和影子生命周期全部停止。游玩中按 `Esc` 或窗口失去焦点都会打开暂停菜单，选择继续后才恢复。
 
@@ -72,6 +72,18 @@ main
 主角死亡演出结束后关卡进入 `Defeat`，弹出死亡页面（`engine/defeat_menu.h`）：`CONTINUE` 暂时回到出生点重开本关，`SAVE & QUIT` 与暂停菜单相同。死亡页面不能用 `Esc` 关闭。
 
 测试场景左右各有一个敌人（`entities/enemies/`）：左边的 `MeleeEnemy` 每 0.1 秒挥一次刀（用于测试受击硬直），右边的 `RangedEnemy` 每 2 秒射一发子弹（飞 250 像素），都不会移动。主角远程攻击距离为 720 像素。子弹飞多远由发射者的远程攻击距离决定。
+
+## 主页面
+
+启动游戏后先显示主页面（`engine/main_menu.h`），标题 `I Have A Dream`，四个按钮：
+
+- `SELECT LEVEL`（选择关卡）：可以点击，目前只显示 `LEVEL SELECT - COMING SOON` 提示，没有后续内容。
+- `TRAINING`（训练）：加载并进入当前的测试场景。
+- `OPTIONS`（选项）：只有已有的选项：`FULLSCREEN: ON/OFF` 切换全屏，`BACK` 返回；`Esc` 也能返回。
+- `QUIT GAME`（退出游戏）：直接退出。
+
+可用 `W/S` 或方向键选择、`Enter`/`Space` 确认，也可以用鼠标悬停和点击。主页面按 `Esc` 不会退出或暂停。
+按钮和背景都是占位符：把图片放到 `assets/main_menu_background.png`（工作目录或可执行文件旁）就会替换占位背景，按钮目前是纯色圆角矩形。界面文字暂时用英文，因为默认字体不含中文。
 
 ## 暂停菜单与存档
 

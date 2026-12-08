@@ -5,6 +5,17 @@
 项目目前尚未创建正式的 Git Tag 或 GitHub Release，因此现阶段按照日期和开发阶段整理。
 较早的条目记录当时的实现；当前代码结构以最近的条目为准。
 
+## 2026-12-08：主页面
+
+### 新增
+
+- 主页面 `MainMenu`（`engine/main_menu.h`）：启动后进入 `AppState::MainMenu`，标题 `I Have A Dream`，按钮 `SELECT LEVEL`（暂无后续，只显示提示）、`TRAINING`（进入测试场景）、`OPTIONS`（全屏开关、返回）、`QUIT GAME`。
+- 背景图占位：有 `assets/main_menu_background.png` 时显示图片，否则画渐变占位背景并标注路径。
+
+### 调整
+
+- `GameEngine` 启动流程从 `Booting → Loading → InGame` 改为 `Booting → MainMenu`，点 `TRAINING` 后才 `Loading → InGame` 并加载场景。
+
 ## 2026-12-08：实体状态、敌人与死亡页面
 
 ### 新增

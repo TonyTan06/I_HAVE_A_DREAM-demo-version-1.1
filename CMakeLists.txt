@@ -103,6 +103,7 @@ target_include_directories(game_domain PUBLIC
 
 add_library(game_app
     src/engine/defeat_menu.cpp
+    src/engine/main_menu.cpp
     src/engine/game_engine.cpp
     src/engine/pause_controller.cpp
     src/engine/pause_menu.cpp

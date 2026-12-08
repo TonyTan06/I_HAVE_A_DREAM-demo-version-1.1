@@ -31,17 +31,25 @@ int GameEngine::run() {
         return EXIT_FAILURE;
     }
 
-    appState_.transitionTo(AppState::Loading);
-    if (!currentScene_->load()) {
-        TraceLog(
-            LOG_WARNING,
-            "The current scene could not load all of its assets");
-    }
+    // 启动后先进入主页面，玩家选择"训练"后才加载场景。
+    mainMenu_.loadAssets();
+    mainMenu_.open();
+    appState_.transitionTo(AppState::MainMenu);
 
     running_ = true;
-    appState_.transitionTo(AppState::InGame);
     while (running_ && !WindowShouldClose()) {
         const float deltaTime = GetFrameTime();
+        if (appState_.getCurrentState() == AppState::MainMenu) {
+            // 主页面不响应暂停：Esc 只在选项页里用于返回。
+            handleMainMenuAction(mainMenu_.updateFromDevices(deltaTime));
+            if (!running_) break;
+
+            BeginDrawing();
+            mainMenu_.draw(IsWindowFullscreen());
+            EndDrawing();
+            continue;
+        }
+
         if (!defeatMenuOpen_ && currentScene_->isDefeated()) {
             defeatMenu_.open();
             defeatMenuOpen_ = true;
@@ -108,6 +116,34 @@ bool GameEngine::shouldUpdateScene(AppState appState, bool isPaused) {
 void GameEngine::openPauseMenu() {
     pauseMenu_.open();
     pause_.request(PauseReason::PauseMenu);
+}
+
+void GameEngine::handleMainMenuAction(MainMenuAction action) {
+    switch (action) {
+        case MainMenuAction::None:
+        case MainMenuAction::SelectLevel:
+            // 选择关卡暂时没有后续内容，主页面自己显示提示。
+            return;
+        case MainMenuAction::StartTraining:
+            startScene();
+            return;
+        case MainMenuAction::ToggleFullscreen:
+            ToggleFullscreen();
+            return;
+        case MainMenuAction::Quit:
+            running_ = false;
+            return;
+    }
+}
+
+void GameEngine::startScene() {
+    appState_.transitionTo(AppState::Loading);
+    if (!currentScene_->load()) {
+        TraceLog(
+            LOG_WARNING,
+            "The current scene could not load all of its assets");
+    }
+    appState_.transitionTo(AppState::InGame);
 }
 
 bool GameEngine::initializeWindow() {
@@ -177,6 +213,8 @@ void GameEngine::shutdown() {
     running_ = false;
     if (!windowInitialized_) return;
 
+    // 背景纹理属于窗口的 GL 上下文，必须先释放。
+    mainMenu_.unloadAssets();
     CloseWindow();
     windowInitialized_ = false;
 }
