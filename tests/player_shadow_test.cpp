@@ -17,6 +17,15 @@ TEST(PlayerShadowTest, CopiesMovementAttributesAtRecordedPoint) {
     EXPECT_EQ(shadow.getFaction(), Faction::Neutral);
 }
 
+TEST(PlayerShadowTest, SpawnHeightDecidesMovementState) {
+    Player player("Player");
+    PlayerShadow groundShadow(player, 30.0F, 0.0F);
+    PlayerShadow airShadow(player, 30.0F, 60.0F);
+
+    EXPECT_EQ(groundShadow.getMovementState(), MovementState::Grounded);
+    EXPECT_EQ(airShadow.getMovementState(), MovementState::Falling);
+}
+
 TEST(PlayerShadowTest, DirectDamageDoesNotRemoveShadow) {
     Player player("Player");
     PlayerShadow shadow(player, 30.0F, 0.0F);

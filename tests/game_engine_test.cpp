@@ -59,3 +59,9 @@ TEST(GameEngineTest, UpdatesSceneOnlyWhileInGameAndNotPaused) {
     EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Booting, false));
     EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Exiting, false));
 }
+
+TEST(GameEngineTest, SceneIsNotDefeatedAndCannotRestartByDefault) {
+    StubScene scene;
+    EXPECT_FALSE(scene.isDefeated());
+    EXPECT_FALSE(scene.restartLevel());
+}

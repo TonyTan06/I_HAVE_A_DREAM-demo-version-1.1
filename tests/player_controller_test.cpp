@@ -7,8 +7,8 @@ TEST(PlayerControllerTest, DefaultInputStateHasNoActiveActions) {
     EXPECT_FALSE(input.moveLeftHeld);
     EXPECT_FALSE(input.moveRightHeld);
     EXPECT_FALSE(input.jumpPressed);
-    EXPECT_FALSE(input.meleeAttackPressed);
-    EXPECT_FALSE(input.rangedAttackPressed);
+    EXPECT_FALSE(input.meleeAttackHeld);
+    EXPECT_FALSE(input.rangedAttackHeld);
     EXPECT_FALSE(input.defendHeld);
     EXPECT_FALSE(input.dodgePressed);
 }

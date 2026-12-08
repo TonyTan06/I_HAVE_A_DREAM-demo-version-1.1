@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/app_state.h"
+#include "engine/defeat_menu.h"
 #include "engine/pause_controller.h"
 #include "engine/pause_menu.h"
 
@@ -34,11 +35,16 @@ private:
     AppStateMachine appState_;
     PauseController pause_;
     PauseMenu pauseMenu_;
+    DefeatMenu defeatMenu_;
+    bool defeatMenuOpen_; // 当前场景失败后显示死亡页面，直到玩家选择继续或退出
     bool windowInitialized_;
     bool running_;
 
     bool initializeWindow();
     void openPauseMenu();
     void handlePauseMenuAction(PauseMenuAction action);
+    void handleDefeatMenuAction(DefeatMenuAction action);
+    // 保存成功时结束主循环并返回 true；失败时保持运行。
+    bool saveAndExit();
     void shutdown();
 };

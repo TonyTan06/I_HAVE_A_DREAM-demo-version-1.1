@@ -70,6 +70,8 @@ endif()
 set(GAME_DOMAIN_SOURCES
     src/entities/character.cpp
     src/entities/enemy.cpp
+    src/entities/enemies/melee_enemy.cpp
+    src/entities/enemies/ranged_enemy.cpp
     src/entities/item.cpp
     src/entities/player.cpp
     src/entities/player_shadow.cpp
@@ -99,6 +101,7 @@ target_include_directories(game_domain PUBLIC
 # ============================================================
 
 add_library(game_app
+    src/engine/defeat_menu.cpp
     src/engine/game_engine.cpp
     src/engine/pause_controller.cpp
     src/engine/pause_menu.cpp

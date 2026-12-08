@@ -19,4 +19,12 @@ public:
     virtual SceneSaveResult save() const {
         return SceneSaveResult::Unsupported;
     }
+    // 场景处于失败状态（例如主角死亡演出结束）时返回 true，GameEngine 据此显示死亡页面。
+    virtual bool isDefeated() const {
+        return false;
+    }
+    // 从失败状态重开；不支持重开的场景返回 false。
+    virtual bool restartLevel() {
+        return false;
+    }
 };

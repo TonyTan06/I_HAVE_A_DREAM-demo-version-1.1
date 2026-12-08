@@ -5,7 +5,6 @@
 Character::Character(std::string name)
     : name_(std::move(name)),
 
-      isGrounded_(true),
       isFacingRight_(true),
       isMovingHorizontally_(false),
 
@@ -21,6 +20,8 @@ Character::Character(std::string name)
       jumpInitialVelocity_(0.0F),
       verticalVelocity_(0.0F),
       gravityScale_(1.0F),
+      dyingDuration_(DEFAULT_DYING_DURATION),
+      dyingElapsedTime_(0.0F),
       meleeAttackRange_(0.0F),
       rangedAttackRange_(0.0F),
 
@@ -29,7 +30,12 @@ Character::Character(std::string name)
       jumpCount_(0),
       maxJumpCount_(1),
 
-      faction_(Faction::Neutral)
+      faction_(Faction::Neutral),
+      movementState_(MovementState::Grounded),
+      lifeState_(LifeState::Alive),
+      actionState_(ActionState::None),
+      actionElapsedTime_(0.0F),
+      currentAttackIsMelee_(false)
 {
 } //输入角色名字就创建了，里面包含基础属性，具体数值不在这里调整，这只是通用配置。
 
@@ -50,7 +56,7 @@ void Character::jump() {
     if (jumpCount_ >= maxJumpCount_) return;
 
     verticalVelocity_ = jumpInitialVelocity_;
-    isGrounded_ = false;
+    refreshAirborneMovementState();
     ++ jumpCount_;
 
 } //跳跃
@@ -62,27 +68,46 @@ void Character::takeDamage() {
         return;
     }
     else if (health_ > 0) health_ -= 1;
+    beginDyingIfOutOfHealth();
 } //受击伤害
 
 void Character::takeTrueDamage() {
-   if (health_ > 0) health_ -= 1;
+    if (!isAlive()) return;
+    if (health_ > 0) health_ -= 1;
+    beginDyingIfOutOfHealth();
 }
 
 void Character::update(float deltaTime, float worldGravity) {
-    if (!isAlive()) return;
+    if (isDead()) return;
 
-    const float cooldownDeltaTime = std::max(0.0F, deltaTime);
-    
-    meleeAttackCooldownRemaining_ = std::max(0.0F, meleeAttackCooldownRemaining_ - cooldownDeltaTime);
-    rangedAttackCooldownRemaining_ = std::max(0.0F, rangedAttackCooldownRemaining_ - cooldownDeltaTime);
+    const float clampedDeltaTime = std::max(0.0F, deltaTime);
+    if (isAlive()) {
+        meleeAttackCooldownRemaining_ = std::max(0.0F, meleeAttackCooldownRemaining_ - clampedDeltaTime);
+        rangedAttackCooldownRemaining_ = std::max(0.0F, rangedAttackCooldownRemaining_ - clampedDeltaTime);
 
+        actionElapsedTime_ += clampedDeltaTime;
+        if (getActionState() == ActionState::Attacking &&
+            actionElapsedTime_ >= ATTACK_DURATION) {
+            endAction();
+        }
+    }
+
+    // 死亡演出中仍然受重力影响，在空中死亡的角色会落回地面。
     const float actualGravity = worldGravity * gravityScale_;
-    if (!isGrounded_) {
+    if (!isGrounded()) {
         verticalVelocity_ -= actualGravity * deltaTime;
         y_ += verticalVelocity_ * deltaTime;
+        refreshAirborneMovementState();
     } //跳跃更新函数，当不在地面上时，竖直方向上的速度=加速度对时间的积分，竖直高度=速度对时间的积分
     if (isGrounded()) {
         jumpCount_ = 0;
+    }
+
+    if (lifeState_.getCurrentState() == LifeState::Dying) {
+        dyingElapsedTime_ += clampedDeltaTime;
+        if (dyingElapsedTime_ >= dyingDuration_) {
+            lifeState_.transitionTo(LifeState::Dead);
+        }
     }
 } //每一帧更新角色函数, 很重要！！！！所有角色的通用逻辑都在这里面
 
@@ -98,15 +123,15 @@ void Character::land() {
 void Character::landAtHeight(float height) {
     y_ = std::max(0.0F, height);
     verticalVelocity_ = 0.0F;
-    isGrounded_ = true;
+    movementState_ = MovementState::Grounded;
     jumpCount_ = 0;
 }
 
 void Character::beginFalling() {
-    if (!isGrounded_) return;
+    if (!isGrounded()) return;
 
     verticalVelocity_ = 0.0F;
-    isGrounded_ = false;
+    refreshAirborneMovementState();
 }
 
 void Character::setFaction(Faction faction) {
@@ -124,25 +149,35 @@ void Character::stopMovingHorizontally() {
 }
 
 bool Character::tryBeginMeleeAttack() {
-    if (!isAlive() || !isMeleeAttackReady()) return false;
+    if (!canBeginAttack() || !isMeleeAttackReady()) return false;
 
     meleeAttackCooldownRemaining_ = std::max(0.0F, meleeAttackInterval_);
+    beginAction(ActionState::Attacking);
+    actionElapsedTime_ = 0.0F; // 攻击中再次出手时重新计时
+    currentAttackIsMelee_ = true;
     return true;
 }
 
 bool Character::tryBeginRangedAttack() {
-    if (!isAlive() || !isRangedAttackReady()) return false;
+    if (!canBeginAttack() || !isRangedAttackReady()) return false;
 
     rangedAttackCooldownRemaining_ = std::max(0.0F, rangedAttackInterval_);
+    beginAction(ActionState::Attacking);
+    actionElapsedTime_ = 0.0F; // 攻击中再次出手时重新计时
+    currentAttackIsMelee_ = false;
     return true;
 }
 
 bool Character::isAlive() const {
-    return health_ > 0;
+    return lifeState_.getCurrentState() == LifeState::Alive;
 } //检测存活
 
+bool Character::isDead() const {
+    return lifeState_.getCurrentState() == LifeState::Dead;
+}
+
 bool Character::isGrounded() const {
-    return isGrounded_;
+    return movementState_ == MovementState::Grounded;
 }
 
 bool Character::isFacingRight() const {
@@ -224,6 +259,76 @@ int Character::getMaxJumpCount() const {
 
 Faction Character::getFaction() const {
     return faction_;
+}
+
+MovementState Character::getMovementState() const {
+    return movementState_;
+}
+
+LifeState Character::getLifeState() const {
+    return lifeState_.getCurrentState();
+}
+
+const LifeStateMachine& Character::getLifeStateMachine() const {
+    return lifeState_;
+}
+
+float Character::getDyingDuration() const {
+    return dyingDuration_;
+}
+
+ActionState Character::getActionState() const {
+    return actionState_.getCurrentState();
+}
+
+const ActionStateMachine& Character::getActionStateMachine() const {
+    return actionState_;
+}
+
+bool Character::isPerformingMeleeAttack() const {
+    return getActionState() == ActionState::Attacking && currentAttackIsMelee_;
+}
+
+bool Character::beginAction(ActionState action) {
+    if (!actionState_.transitionTo(action)) return false;
+
+    actionElapsedTime_ = 0.0F;
+    return true;
+}
+
+void Character::endAction() {
+    actionState_.transitionTo(ActionState::None);
+    actionElapsedTime_ = 0.0F;
+}
+
+bool Character::canBeginAttack() const {
+    if (!isAlive()) return false;
+
+    const ActionState action = getActionState();
+    return action == ActionState::None || action == ActionState::Attacking;
+}
+
+void Character::beginDyingIfOutOfHealth() {
+    if (health_ > 0 || !isAlive()) return;
+
+    dyingElapsedTime_ = 0.0F;
+    stopMovingHorizontally();
+    endAction();
+    lifeState_.transitionTo(LifeState::Dying);
+}
+
+bool Character::reviveFromDead() {
+    if (!lifeState_.transitionTo(LifeState::Alive)) return false;
+
+    dyingElapsedTime_ = 0.0F;
+    return true;
+}
+
+void Character::refreshAirborneMovementState() {
+    // 竖直速度正好为 0（例如跳到最高点或刚走出平台）时按下落处理。
+    movementState_ = verticalVelocity_ > 0.0F
+        ? MovementState::Rising
+        : MovementState::Falling;
 }
 
 void Character::setHitboxSize(float width, float height) {

@@ -13,8 +13,10 @@ PlayerShadow::PlayerShadow(const Player& player, float x, float y)
     // 影子只复制攻击间隔等稳定属性；剩余冷却属于当前实体并从可攻击状态开始。
     // 这些属性在生成瞬间固定，不会随玩家之后的属性变化而改变。
     copyAttributesFrom(player);
-    // 空中生成的影子进入重力更新；地面生成的影子直接保持落地。
-    isGrounded_ = y <= 0.0F;
+    // 空中生成的影子从静止开始下落；地面生成的影子直接保持落地。
+    movementState_ = y <= 0.0F
+        ? MovementState::Grounded
+        : MovementState::Falling;
 
     setFaction(Faction::Neutral);
 }

@@ -15,21 +15,19 @@ public:
         const Player& player,
         float groundY,
         const PlayerSpriteRenderer& playerSpriteRenderer,
-        bool attackVisible,
         float attackRange,
         float defenseRange) const;
     // 影子本体和时间条由 ShadowManager 绘制，这里叠加近战刀刃。
+    // 刀光是否显示由角色自己的动作状态决定（近战 Attacking 期间）。
     void drawShadow(
         const PlayerShadow& shadow,
         float groundY,
-        bool attackVisible,
         float attackRange,
         float defenseRange) const;
     void drawEnemy(
         const Enemy& enemy,
         float groundY,
         Color eyeColor,
-        bool attackVisible,
         float attackRange) const;
 
 private:
@@ -44,8 +42,7 @@ private:
         const Player& character,
         float groundY,
         float attackRange,
-        float defenseRange,
-        bool attackVisible
+        float defenseRange
     );
 
     static void drawEnemyBlade(

@@ -26,8 +26,8 @@ PlayerInputState PlayerController::mergeInputStates(
     merged.moveLeftHeld = first.moveLeftHeld || second.moveLeftHeld;
     merged.moveRightHeld = first.moveRightHeld || second.moveRightHeld;
     merged.jumpPressed = first.jumpPressed || second.jumpPressed;
-    merged.meleeAttackPressed = first.meleeAttackPressed || second.meleeAttackPressed;
-    merged.rangedAttackPressed = first.rangedAttackPressed || second.rangedAttackPressed;
+    merged.meleeAttackHeld = first.meleeAttackHeld || second.meleeAttackHeld;
+    merged.rangedAttackHeld = first.rangedAttackHeld || second.rangedAttackHeld;
     merged.defendHeld = first.defendHeld || second.defendHeld;
     merged.dodgePressed = first.dodgePressed || second.dodgePressed;
 
@@ -40,8 +40,8 @@ PlayerInputState PlayerController::pollKeyboard() const {
     input.moveLeftHeld = isBindingDown(bindings_.keyboard.moveLeft);
     input.moveRightHeld = isBindingDown(bindings_.keyboard.moveRight);
     input.jumpPressed = isBindingPressed(bindings_.keyboard.jump);
-    input.meleeAttackPressed = isBindingPressed(bindings_.keyboard.meleeAttack);
-    input.rangedAttackPressed = isBindingPressed(bindings_.keyboard.rangedAttack);
+    input.meleeAttackHeld = isBindingDown(bindings_.keyboard.meleeAttack);
+    input.rangedAttackHeld = isBindingDown(bindings_.keyboard.rangedAttack);
     input.defendHeld = isBindingDown(bindings_.keyboard.defend);
     input.dodgePressed = isBindingPressed(bindings_.keyboard.dodge);
 
@@ -61,9 +61,9 @@ PlayerInputState PlayerController::pollGamepad() const {
         IsGamepadButtonDown(GAMEPAD_INDEX, GAMEPAD_BUTTON_LEFT_FACE_RIGHT);
     input.jumpPressed = IsGamepadButtonPressed(
         GAMEPAD_INDEX, bindings_.gamepad.jumpButton);
-    input.meleeAttackPressed = IsGamepadButtonPressed(
+    input.meleeAttackHeld = IsGamepadButtonDown(
         GAMEPAD_INDEX, bindings_.gamepad.meleeAttackButton);
-    input.rangedAttackPressed = IsGamepadButtonPressed(
+    input.rangedAttackHeld = IsGamepadButtonDown(
         GAMEPAD_INDEX, bindings_.gamepad.rangedAttackButton);
     input.defendHeld = IsGamepadButtonDown(
         GAMEPAD_INDEX, bindings_.gamepad.defendButton);

@@ -9,6 +9,11 @@ PlayerActionFrameResult PlayerActionSystem::applyActions(
     const HorizontalDirection horizontalDirection =
         resolveHorizontalDirection(input);
     PlayerActionFrameResult result;
+    // 死亡演出中和死亡后忽略所有操作。
+    if (!player.isAlive()) {
+        player.stopMovingHorizontally();
+        return result;
+    }
     result.playerMeleeAttackRequested = applyCharacterActions(
         player, input, horizontalDirection, deltaTime);
     return result;
@@ -46,8 +51,8 @@ bool PlayerActionSystem::applyCharacterActions(
 
     character.setDefending(input.defendHeld);
     const bool meleeAttackRequested =
-        input.meleeAttackPressed && !character.isDefending();
-    if (input.rangedAttackPressed && !character.isDefending()) {
+        input.meleeAttackHeld && !character.isDefending();
+    if (input.rangedAttackHeld && !character.isDefending()) {
         character.rangedAttack();
     }
     if (input.dodgePressed) {

@@ -32,8 +32,8 @@ TEST(PlayerActionSystemTest, DefenseSuppressesAttackRequests) {
     PlayerActionSystem actions;
     PlayerInputState input;
     input.defendHeld = true;
-    input.meleeAttackPressed = true;
-    input.rangedAttackPressed = true;
+    input.meleeAttackHeld = true;
+    input.rangedAttackHeld = true;
 
     const auto result = actions.applyActions(player, input, 0.0F);
     EXPECT_TRUE(player.isDefending());
@@ -45,8 +45,8 @@ TEST(PlayerActionSystemTest, ReportsMeleeAndQueuesRangedSeparately) {
     Player player("Player");
     PlayerActionSystem actions;
     PlayerInputState input;
-    input.meleeAttackPressed = true;
-    input.rangedAttackPressed = true;
+    input.meleeAttackHeld = true;
+    input.rangedAttackHeld = true;
 
     const auto result = actions.applyActions(player, input, 0.0F);
     EXPECT_TRUE(result.playerMeleeAttackRequested);
@@ -63,4 +63,54 @@ TEST(PlayerActionSystemTest, DodgeUsesFacingWhenNoDirectionHeld) {
     EXPECT_TRUE(player.isDodging());
     player.update(0.2F, 980.0F);
     EXPECT_FLOAT_EQ(player.getX(), 380.0F);
+}
+
+TEST(PlayerActionSystemTest, HoldingRangedAttackFiresEveryCooldown) {
+    Player player("Player");
+    PlayerActionSystem actions;
+    PlayerInputState input;
+    input.rangedAttackHeld = true;
+
+    actions.applyActions(player, input, 0.0F);
+    EXPECT_TRUE(player.consumeRangedAttackRequest());
+
+    // 按住不放：冷却没好时不出手。
+    player.update(0.5F, 980.0F);
+    actions.applyActions(player, input, 0.0F);
+    EXPECT_FALSE(player.consumeRangedAttackRequest());
+
+    // 冷却一好就自动出下一次，不用重新按下。
+    player.update(0.5F, 980.0F);
+    actions.applyActions(player, input, 0.0F);
+    EXPECT_TRUE(player.consumeRangedAttackRequest());
+}
+
+TEST(PlayerActionSystemTest, HoldingMeleeAttackKeepsRequestingAttacks) {
+    Player player("Player");
+    PlayerActionSystem actions;
+    PlayerInputState input;
+    input.meleeAttackHeld = true;
+
+    EXPECT_TRUE(actions.applyActions(player, input, 0.0F).playerMeleeAttackRequested);
+    EXPECT_TRUE(actions.applyActions(player, input, 0.0F).playerMeleeAttackRequested);
+}
+
+TEST(PlayerActionSystemTest, DodgePressedWhileDefendingHeldDodges) {
+    Player player("Player");
+    PlayerActionSystem actions;
+    PlayerInputState input;
+    input.defendHeld = true;
+    actions.applyActions(player, input, 0.0F);
+    ASSERT_TRUE(player.isDefending());
+
+    input.dodgePressed = true;
+    actions.applyActions(player, input, 0.0F);
+    EXPECT_TRUE(player.isDodging());
+    EXPECT_FALSE(player.isDefending());
+
+    // 闪避结束后，防御键还按着就直接进入防御。
+    input.dodgePressed = false;
+    player.update(Player::DODGE_DURATION, 980.0F);
+    actions.applyActions(player, input, 0.0F);
+    EXPECT_TRUE(player.isDefending());
 }

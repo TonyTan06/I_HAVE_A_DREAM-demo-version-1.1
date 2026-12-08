@@ -11,7 +11,6 @@ void CharacterRenderer::drawPlayer(
     const Player& player,
     float groundY,
     const PlayerSpriteRenderer& playerSpriteRenderer,
-    bool attackVisible,
     float attackRange,
     float defenseRange) const {
     playerSpriteRenderer.draw(player, groundY, WHITE);
@@ -25,29 +24,21 @@ void CharacterRenderer::drawPlayer(
             player.getDodgeCooldownProgress());
     }
 
-    drawPlayerBlade(
-        player,
-        groundY,
-        attackRange,
-        defenseRange,
-        attackVisible);
+    drawPlayerBlade(player, groundY, attackRange, defenseRange);
 }
 
 void CharacterRenderer::drawShadow(
     const PlayerShadow& shadow,
     float groundY,
-    bool attackVisible,
     float attackRange,
     float defenseRange) const {
-    drawPlayerBlade(
-        shadow, groundY, attackRange, defenseRange, attackVisible);
+    drawPlayerBlade(shadow, groundY, attackRange, defenseRange);
 }
 
 void CharacterRenderer::drawEnemy(
     const Enemy& enemy,
     float groundY,
     Color eyeColor,
-    bool attackVisible,
     float attackRange) const {
     const float enemyWidth = enemy.getHitboxWidth();
     const float enemyHeight = enemy.getHitboxHeight();
@@ -69,7 +60,7 @@ void CharacterRenderer::drawEnemy(
         static_cast<int>(enemyTop + 14.0F),
         3.0F,
         eyeColor);
-    if (attackVisible) {
+    if (enemy.isPerformingMeleeAttack()) {
         drawEnemyBlade(enemy, groundY, attackRange);
     }
 }
@@ -99,9 +90,8 @@ void CharacterRenderer::drawPlayerBlade(
     const Player& character,
     float groundY,
     float attackRange,
-    float defenseRange,
-    bool attackVisible) {
-    if (!character.isDefending() && !attackVisible) return;
+    float defenseRange) {
+    if (!character.isDefending() && !character.isPerformingMeleeAttack()) return;
 
     const float characterHeight = character.getHitboxHeight();
     const float characterTop =

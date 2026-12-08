@@ -1,6 +1,10 @@
 #include "world/game_world.h"
 
+#include "test_enemy_fixture.h"
+
 #include <gtest/gtest.h>
+
+#include <memory>
 
 TEST(GameWorldTest, EmptyEnemyListSupportsPlayerPhysics) {
     GameWorld world;
@@ -16,8 +20,8 @@ TEST(GameWorldTest, EmptyEnemyListSupportsPlayerPhysics) {
 TEST(GameWorldTest, EmptyEnemyListStillAllowsPlayerAttacks) {
     GameWorld world;
     PlayerInputState input;
-    input.meleeAttackPressed = true;
-    input.rangedAttackPressed = true;
+    input.meleeAttackHeld = true;
+    input.rangedAttackHeld = true;
 
     const GameWorldFrameResult result = world.update(input, 0.0F);
     EXPECT_TRUE(result.playerMeleeAttackPerformed);
@@ -25,7 +29,39 @@ TEST(GameWorldTest, EmptyEnemyListStillAllowsPlayerAttacks) {
     EXPECT_EQ(world.getProjectileSystem().getProjectileCount(), 1U);
 }
 
-TEST(GameWorldTest, DefeatedPlayerRespawnsAtInitialPoint) {
+TEST(GameWorldTest, PlayerDeathReportsDiedThenLevelFailedAfterDyingAnimation) {
+    GameWorld world;
+    world.getPlayer().takeDamage();
+    ASSERT_EQ(world.getPlayer().getLifeState(), LifeState::Dying);
+
+    GameWorldFrameResult result = world.update(PlayerInputState{}, 0.0F);
+    ASSERT_EQ(result.events.size(), 1U);
+    EXPECT_EQ(result.events[0], GameEvent::PlayerDied);
+
+    // 死亡演出期间不重复发事件，也不会自动复活。
+    result = world.update(PlayerInputState{}, 0.5F);
+    EXPECT_TRUE(result.events.empty());
+    EXPECT_EQ(world.getPlayer().getLifeState(), LifeState::Dying);
+
+    result = world.update(PlayerInputState{}, 0.5F);
+    ASSERT_EQ(result.events.size(), 1U);
+    EXPECT_EQ(result.events[0], GameEvent::LevelFailed);
+    EXPECT_TRUE(world.getPlayer().isDead());
+}
+
+TEST(GameWorldTest, DyingPlayerIgnoresInput) {
+    GameWorld world;
+    world.getPlayer().takeDamage();
+    PlayerInputState input;
+    input.moveRightHeld = true;
+    input.jumpPressed = true;
+
+    world.update(input, 0.1F);
+    EXPECT_FLOAT_EQ(world.getPlayer().getX(), 140.0F);
+    EXPECT_TRUE(world.getPlayer().isGrounded());
+}
+
+TEST(GameWorldTest, RespawnPlayerOnlyAfterDeathAnimation) {
     GameWorld world;
     world.getPlayer().setPosition(440.0F, 0.0F);
     world.update(PlayerInputState{}, 0.0F);
@@ -33,38 +69,34 @@ TEST(GameWorldTest, DefeatedPlayerRespawnsAtInitialPoint) {
     world.getProjectileSystem().spawn(ProjectileSystem::SpawnInfo{
         1000.0F, 300.0F, 1.0F, 100.0F, 100.0F, 4.0F,
         1.0F, Faction::Friendly, ORANGE, 0});
-    ASSERT_EQ(world.getProjectileSystem().getProjectileCount(), 1U);
     world.getPlayer().setPosition(500.0F, 0.0F);
     world.getPlayer().takeDamage();
-    ASSERT_FALSE(world.getPlayer().isAlive());
+    EXPECT_FALSE(world.respawnPlayer()); // 死亡演出还没结束
 
-    const GameWorldFrameResult result =
-        world.update(PlayerInputState{}, 0.0F);
+    world.getPlayer().update(Player::DYING_DURATION, 980.0F);
+    ASSERT_TRUE(world.getPlayer().isDead());
+    EXPECT_TRUE(world.respawnPlayer());
     EXPECT_TRUE(world.getPlayer().isAlive());
     EXPECT_EQ(world.getPlayer().getHealth(), 1);
     EXPECT_FLOAT_EQ(world.getPlayer().getX(), 140.0F);
     EXPECT_EQ(world.getProjectileSystem().getProjectileCount(), 0U);
     EXPECT_EQ(world.getShadow(), nullptr);
-    ASSERT_EQ(result.events.size(), 2U);
-    EXPECT_EQ(result.events[0], GameEvent::PlayerDied);
-    EXPECT_EQ(result.events[1], GameEvent::PlayerRespawned);
 }
 
-TEST(GameWorldTest, FatalProjectilePreventsMeleeBeforeRespawn) {
+TEST(GameWorldTest, FatalProjectilePreventsMeleeInTheSameFrame) {
     GameWorld world;
     world.getProjectileSystem().spawn(ProjectileSystem::SpawnInfo{
         160.0F, 300.0F, 1.0F, 100.0F, 100.0F, 4.0F,
         1.0F, Faction::Enemy, RED, 0});
     PlayerInputState input;
-    input.meleeAttackPressed = true;
+    input.meleeAttackHeld = true;
 
     const GameWorldFrameResult result = world.update(input, 0.0F);
     EXPECT_FALSE(result.playerMeleeAttackPerformed);
     EXPECT_TRUE(result.damage.occurred);
-    EXPECT_TRUE(world.getPlayer().isAlive());
-    ASSERT_EQ(result.events.size(), 2U);
+    EXPECT_EQ(world.getPlayer().getLifeState(), LifeState::Dying);
+    ASSERT_EQ(result.events.size(), 1U);
     EXPECT_EQ(result.events[0], GameEvent::PlayerDied);
-    EXPECT_EQ(result.events[1], GameEvent::PlayerRespawned);
 }
 
 TEST(GameWorldTest, NormalFrameProducesNoGlobalEvents) {
@@ -74,4 +106,14 @@ TEST(GameWorldTest, NormalFrameProducesNoGlobalEvents) {
         world.update(PlayerInputState{}, 0.0F);
 
     EXPECT_TRUE(result.events.empty());
+}
+
+TEST(GameWorldTest, AddEnemyIgnoresNullAndClearRemovesAll) {
+    GameWorld world;
+    world.addEnemy(nullptr);
+    EXPECT_TRUE(world.getEnemies().empty());
+    world.addEnemy(std::make_unique<TestEnemy>());
+    EXPECT_EQ(world.getEnemies().size(), 1U);
+    world.clearEnemies();
+    EXPECT_TRUE(world.getEnemies().empty());
 }

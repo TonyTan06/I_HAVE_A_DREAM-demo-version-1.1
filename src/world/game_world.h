@@ -36,6 +36,15 @@ public:
     GameWorldFrameResult update(
         const PlayerInputState& input, float deltaTime);
 
+    // 玩家死亡演出结束（Dead）后，把玩家复活到出生点并清理子弹和影子。
+    // 玩家还没到 Dead 时不做任何事，返回 false。由关卡重开时调用。
+    bool respawnPlayer();
+    // 关卡布置敌人用；空指针会被忽略。
+    void addEnemy(std::unique_ptr<Enemy> enemy);
+    void clearEnemies();
+
+    float getPlayerSpawnX() const;
+    float getPlayerSpawnY() const;
     Player& getPlayer();
     const Player& getPlayer() const;
     PlayerShadow* getShadow();
@@ -54,6 +63,7 @@ private:
     Player player_;
     float playerSpawnX_;
     float playerSpawnY_;
+    LifeState lastReportedPlayerLifeState_; // 用于只在生死阶段变化的那一帧发事件
     ShadowManager shadowManager_;
     PlayerActionSystem playerActionSystem_;
     CombatSystem combatSystem_;
@@ -78,7 +88,8 @@ private:
     void updatePlayerMelee(
         bool requested, GameWorldFrameResult& frameResult);
     void updateShadowLifecycleAndPhysics(float deltaTime);
-    void respawnPlayerIfDefeated(GameWorldFrameResult& frameResult);
+    // 玩家刚离开 Alive 时发 PlayerDied，刚进入 Dead 时发 LevelFailed。
+    void reportPlayerLifeChanges(GameWorldFrameResult& frameResult);
     Rectangle makeCharacterHitbox(const Character& character) const;
     static void recordDamage(
         GameWorldFrameResult& frameResult,

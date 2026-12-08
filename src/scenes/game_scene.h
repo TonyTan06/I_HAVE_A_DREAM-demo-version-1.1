@@ -19,12 +19,19 @@ public:
     bool load() override;
     // Preparing -> InProgress；测试可在不打开窗口的情况下直接调用。
     bool startLevel();
+    // 关卡结束（Victory / Defeat）后重开：Preparing -> 复活玩家 -> InProgress。
+    // 失败时玩家必须已经完成死亡演出；关卡未结束时返回 false。
+    bool restartLevel() override;
+    bool isDefeated() const override;
     void update(float deltaTime) override;
     void updateWithInput(const PlayerInputState& input, float deltaTime);
     void draw() const override;
     SceneSaveResult save() const override;
 
     LevelState getLevelState() const;
+    // 供测试和调试直接查看或布置世界中的实体。
+    GameWorld& getGameWorld();
+    const GameWorld& getGameWorld() const;
     // 供 HUD、音效等订阅关卡状态变化，但不能通过返回值切换状态。
     const LevelStateMachine& getLevelStateMachine() const;
 
@@ -42,10 +49,12 @@ private:
     float damageTextX_;
     float damageTextY_;
     float displayedDamage_;
-    float attackEffectElapsedTime_;
 
     static constexpr float DAMAGE_TEXT_LIFETIME = 1.0F;
-    static constexpr float ATTACK_EFFECT_LIFETIME = 0.15F;
+
+    // 测试场景的敌人布置：左边一个近战敌人，右边一个远程敌人。开局和重开时调用。
+    void spawnLevelEnemies();
+    static constexpr float ENEMY_EDGE_MARGIN = 20.0F; // 敌人离场景左右边缘的距离
 
     static void updateTimer(float& remainingTime, float deltaTime);
     void handleFrameResult(const GameWorldFrameResult& result);

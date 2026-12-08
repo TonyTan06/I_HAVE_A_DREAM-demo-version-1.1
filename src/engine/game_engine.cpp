@@ -10,6 +10,7 @@
 GameEngine::GameEngine(std::unique_ptr<Scene> initialScene)
     : currentScene_(std::move(initialScene)),
       appState_(AppState::Booting),
+      defeatMenuOpen_(false),
       windowInitialized_(false),
       running_(false) {
 }
@@ -41,7 +42,15 @@ int GameEngine::run() {
     appState_.transitionTo(AppState::InGame);
     while (running_ && !WindowShouldClose()) {
         const float deltaTime = GetFrameTime();
-        if (!pause_.isPaused() &&
+        if (!defeatMenuOpen_ && currentScene_->isDefeated()) {
+            defeatMenu_.open();
+            defeatMenuOpen_ = true;
+        }
+
+        if (defeatMenuOpen_) {
+            // 死亡页面优先：此时不打开暂停菜单，也不推进场景。
+            handleDefeatMenuAction(defeatMenu_.updateFromDevices(deltaTime));
+        } else if (!pause_.isPaused() &&
             (IsKeyPressed(KEY_ESCAPE) || !IsWindowFocused())) {
             // Esc 或窗口失焦都直接弹出暂停菜单，回到窗口后由玩家选择继续。
             openPauseMenu();
@@ -56,7 +65,9 @@ int GameEngine::run() {
 
         BeginDrawing();
         currentScene_->draw();
-        if (pause_.isPausedBy(PauseReason::PauseMenu)) {
+        if (defeatMenuOpen_) {
+            defeatMenu_.draw();
+        } else if (pause_.isPausedBy(PauseReason::PauseMenu)) {
             pauseMenu_.draw(IsWindowFullscreen());
         }
         EndDrawing();
@@ -127,19 +138,39 @@ void GameEngine::handlePauseMenuAction(PauseMenuAction action) {
             pauseMenu_.showSaveResult(result == SceneSaveResult::Success);
             return;
         }
-        case PauseMenuAction::SaveAndExit: {
-            const SceneSaveResult result = currentScene_->save();
-            if (result == SceneSaveResult::Success) {
-                running_ = false;
-            } else {
+        case PauseMenuAction::SaveAndExit:
+            if (!saveAndExit()) {
                 pauseMenu_.showSaveResult(false);
             }
             return;
-        }
         case PauseMenuAction::ToggleFullscreen:
             ToggleFullscreen();
             return;
     }
+}
+
+void GameEngine::handleDefeatMenuAction(DefeatMenuAction action) {
+    switch (action) {
+        case DefeatMenuAction::None:
+            return;
+        case DefeatMenuAction::Continue:
+            if (currentScene_->restartLevel()) {
+                defeatMenuOpen_ = false;
+            }
+            return;
+        case DefeatMenuAction::SaveAndExit:
+            if (!saveAndExit()) {
+                defeatMenu_.showSaveFailed();
+            }
+            return;
+    }
+}
+
+bool GameEngine::saveAndExit() {
+    if (currentScene_->save() != SceneSaveResult::Success) return false;
+
+    running_ = false;
+    return true;
 }
 
 void GameEngine::shutdown() {

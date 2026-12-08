@@ -1,8 +1,11 @@
 #include "scenes/game_scene.h"
 
+#include "entities/enemies/melee_enemy.h"
+#include "entities/enemies/ranged_enemy.h"
 #include "systems/save_game_store.h"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -19,8 +22,23 @@ GameScene::GameScene(std::filesystem::path saveFilePath)
       damageTextElapsedTime_(0.0F),
       damageTextX_(0.0F),
       damageTextY_(0.0F),
-      displayedDamage_(0.0F),
-      attackEffectElapsedTime_(0.0F) {
+      displayedDamage_(0.0F) {
+    spawnLevelEnemies();
+}
+
+void GameScene::spawnLevelEnemies() {
+    gameWorld_.clearEnemies();
+    const Rectangle& ground = gameWorld_.getGroundPlatform();
+
+    std::unique_ptr<MeleeEnemy> meleeEnemy = std::make_unique<MeleeEnemy>();
+    meleeEnemy->setPosition(ground.x + ENEMY_EDGE_MARGIN, 0.0F);
+    gameWorld_.addEnemy(std::move(meleeEnemy));
+
+    std::unique_ptr<RangedEnemy> rangedEnemy = std::make_unique<RangedEnemy>();
+    rangedEnemy->setPosition(
+        ground.x + ground.width - RangedEnemy::HITBOX_WIDTH - ENEMY_EDGE_MARGIN,
+        0.0F);
+    gameWorld_.addEnemy(std::move(rangedEnemy));
 }
 
 bool GameScene::load() {
@@ -39,6 +57,30 @@ bool GameScene::startLevel() {
     return levelState_.transitionTo(LevelState::InProgress);
 }
 
+bool GameScene::restartLevel() {
+    const LevelState current = levelState_.getCurrentState();
+    if (current != LevelState::Victory && current != LevelState::Defeat) {
+        return false;
+    }
+
+    levelState_.transitionTo(LevelState::Preparing);
+    gameWorld_.respawnPlayer();
+    spawnLevelEnemies();
+    return startLevel();
+}
+
+bool GameScene::isDefeated() const {
+    return levelState_.getCurrentState() == LevelState::Defeat;
+}
+
+GameWorld& GameScene::getGameWorld() {
+    return gameWorld_;
+}
+
+const GameWorld& GameScene::getGameWorld() const {
+    return gameWorld_;
+}
+
 LevelState GameScene::getLevelState() const {
     return levelState_.getCurrentState();
 }
@@ -55,7 +97,6 @@ void GameScene::update(float deltaTime) {
 void GameScene::updateWithInput(
     const PlayerInputState& input, float deltaTime) {
     updateTimer(damageTextElapsedTime_, deltaTime);
-    updateTimer(attackEffectElapsedTime_, deltaTime);
     // 准备阶段和胜负已定后不再推进世界模拟。
     if (levelState_.getCurrentState() != LevelState::InProgress) return;
 
@@ -72,9 +113,6 @@ void GameScene::handleFrameResult(const GameWorldFrameResult& result) {
         } else if (event == GameEvent::LevelFailed) {
             levelState_.transitionTo(LevelState::Defeat);
         }
-    }
-    if (result.playerMeleeAttackPerformed) {
-        attackEffectElapsedTime_ = ATTACK_EFFECT_LIFETIME;
     }
     if (result.damage.occurred) {
         showDamageText(
@@ -93,9 +131,10 @@ void GameScene::draw() const {
     gameWorld_.getShadowManager().draw(ground.y, playerSpriteRenderer_);
 
     for (const std::unique_ptr<Enemy>& enemy : gameWorld_.getEnemies()) {
-        if (enemy) {
+        // 死亡演出结束的敌人不再绘制。
+        if (enemy && !enemy->isDead()) {
             characterRenderer_.drawEnemy(
-                *enemy, ground.y, BLUE, false,
+                *enemy, ground.y, BLUE,
                 enemy->getMeleeAttackRange());
         }
     }
@@ -103,12 +142,10 @@ void GameScene::draw() const {
     const Player& player = gameWorld_.getPlayer();
     characterRenderer_.drawPlayer(
         player, ground.y, playerSpriteRenderer_,
-        attackEffectElapsedTime_ > 0.0F,
         player.getMeleeAttackRange(), player.getDefenseRange());
     if (const PlayerShadow* shadow = gameWorld_.getShadow()) {
         characterRenderer_.drawShadow(
             *shadow, ground.y,
-            false,
             shadow->getMeleeAttackRange(), shadow->getDefenseRange());
     }
 
@@ -122,9 +159,16 @@ SceneSaveResult GameScene::save() const {
     const Player& player = gameWorld_.getPlayer();
     SaveGameSnapshot snapshot;
     snapshot.sceneId = "game_scene";
-    snapshot.player.x = player.getX();
-    snapshot.player.y = player.getY();
-    snapshot.player.health = player.getHealth();
+    if (player.isAlive()) {
+        snapshot.player.x = player.getX();
+        snapshot.player.y = player.getY();
+        snapshot.player.health = player.getHealth();
+    } else {
+        // 死亡后保存时写入复活后的状态，避免以后读档直接死亡。
+        snapshot.player.x = gameWorld_.getPlayerSpawnX();
+        snapshot.player.y = gameWorld_.getPlayerSpawnY();
+        snapshot.player.health = Player::BASE_HEALTH;
+    }
     snapshot.player.facingRight = player.isFacingRight();
 
     return SaveGameStore::save(snapshot, saveFilePath_)

@@ -19,6 +19,7 @@ GameWorld::GameWorld()
     : player_("PLAYER"),
       playerSpawnX_(player_.getX()),
       playerSpawnY_(player_.getY()),
+      lastReportedPlayerLifeState_(player_.getLifeState()),
       shadowManager_(player_),
       combatSystem_{},
       groundPlatform_{0.0F, 360.0F, 1200.0F, 40.0F} {
@@ -39,10 +40,12 @@ GameWorldFrameResult GameWorld::update(
     updateProjectiles(deltaTime, frameResult);
     updatePlayerMelee(actions.playerMeleeAttackRequested, frameResult);
     updateShadowLifecycleAndPhysics(deltaTime);
-    respawnPlayerIfDefeated(frameResult);
+    reportPlayerLifeChanges(frameResult);
     return frameResult;
 }
 
+float GameWorld::getPlayerSpawnX() const { return playerSpawnX_; }
+float GameWorld::getPlayerSpawnY() const { return playerSpawnY_; }
 Player& GameWorld::getPlayer() { return player_; }
 const Player& GameWorld::getPlayer() const { return player_; }
 PlayerShadow* GameWorld::getShadow() { return shadowManager_.getShadow(); }
@@ -210,16 +213,38 @@ void GameWorld::updatePlayerMelee(
     }
 }
 
-void GameWorld::respawnPlayerIfDefeated(
-    GameWorldFrameResult& frameResult) {
-    if (player_.isAlive()) return;
-    frameResult.events.push_back(GameEvent::PlayerDied);
-    player_.revive();
+bool GameWorld::respawnPlayer() {
+    if (!player_.revive()) return false;
+
     player_.setPosition(playerSpawnX_, playerSpawnY_);
     player_.land();
     projectileSystem_.clear();
     shadowManager_.reset(player_);
-    frameResult.events.push_back(GameEvent::PlayerRespawned);
+    lastReportedPlayerLifeState_ = player_.getLifeState();
+    return true;
+}
+
+void GameWorld::addEnemy(std::unique_ptr<Enemy> enemy) {
+    if (!enemy) return;
+    enemies_.push_back(std::move(enemy));
+}
+
+void GameWorld::clearEnemies() {
+    enemies_.clear();
+}
+
+void GameWorld::reportPlayerLifeChanges(
+    GameWorldFrameResult& frameResult) {
+    const LifeState current = player_.getLifeState();
+    if (current == lastReportedPlayerLifeState_) return;
+
+    if (lastReportedPlayerLifeState_ == LifeState::Alive) {
+        frameResult.events.push_back(GameEvent::PlayerDied);
+    }
+    if (current == LifeState::Dead) {
+        frameResult.events.push_back(GameEvent::LevelFailed);
+    }
+    lastReportedPlayerLifeState_ = current;
 }
 
 void GameWorld::updateShadowLifecycleAndPhysics(float deltaTime) {

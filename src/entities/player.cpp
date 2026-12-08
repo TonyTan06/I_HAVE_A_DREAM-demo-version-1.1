@@ -9,13 +9,10 @@ Player::Player(std::string name)
     : Character(std::move(name)),
 
       rangedAttackRequested_(false),
-      isDefending_(false),
-      isDodging_(false),
       dodgeRight_(true),
       isTakingTrueDamage_(false),
 
       defenseCooldown_(0.0F),
-      dodgeElapsedTime_(0.0F),
       dodgeCooldown_(0.0F),
       lastDodgeDistance_(0.0F),
       defenseRange_(16.0F)
@@ -32,8 +29,9 @@ Player::Player(std::string name)
         meleeAttackRange_ = 48.0F;
         rangedAttackRange_ = 240.0F;
 
-        health_ = 1;
+        health_ = BASE_HEALTH;
         maxJumpCount_ = 2;
+        dyingDuration_ = DYING_DURATION;
 
         setFaction(Faction::Friendly);
         setGravityScale(1.0F);
@@ -47,28 +45,30 @@ void Player::update(float deltaTime, float worldGravity) {
     lastDodgeDistance_ = 0.0F;
     // 先更新角色共有的重力、跳跃等物理状态。
     Character::update(deltaTime, worldGravity);
+    // 死亡演出中和死亡后不再推进防御、闪避等主角动作。
+    if (!isAlive()) return;
 
     // 玩家自身的防御与闪避冷却按帧递减；攻击冷却由 Character 统一更新。
     defenseCooldown_ = std::max(0.0F, defenseCooldown_ - deltaTime);
-    if (defenseCooldown_ > 0.0F) {
-        isDefending_ = false;
-    }
     dodgeCooldown_ = std::max(0.0F, dodgeCooldown_ - deltaTime);
 
-    if (isDodging_) {
+    if (isDodging()) {
+        // Character::update 已经把本帧时间计入 actionElapsedTime_，这里先换算回本帧开始时的进度。
+        const float elapsedBeforeFrame =
+            std::max(0.0F, actionElapsedTime_ - std::max(0.0F, deltaTime));
         // movementTime 防止低帧率时让最后一帧的移动超过 0.2 秒。
-        const float movementTime = std::min(deltaTime, DODGE_DURATION - dodgeElapsedTime_);
+        const float movementTime = std::max(0.0F,
+            std::min(deltaTime, DODGE_DURATION - elapsedBeforeFrame));
         // 闪避总距离为“当前移速 × 1 秒”，因此必须在 DODGE_DURATION 内以该速度完成。
         const float dodgeSpeed = moveSpeed_ / DODGE_DURATION;
         lastDodgeDistance_ = dodgeSpeed * movementTime;
         x_ += (dodgeRight_ ? 1.0F : -1.0F) * lastDodgeDistance_;
-        dodgeElapsedTime_ += movementTime;
-        if (dodgeElapsedTime_ >= DODGE_DURATION) {
-            isDodging_ = false;
+        if (actionElapsedTime_ >= DODGE_DURATION) {
+            endAction();
         }
     }
 
-    if (isGrounded_) jumpCount_ = 0;
+    if (isGrounded()) jumpCount_ = 0;
 } //主角的状态更新，主角独有的加在这里面
 
 void Player::applyMeleeHit(Character& target) const {
@@ -79,18 +79,19 @@ void Player::applyMeleeHit(Character& target) const {
     }
 }
 
-void Player::revive() {
-    health_ = 1;
-    isDefending_ = false;
-    isDodging_ = false;
+bool Player::revive() {
+    if (!reviveFromDead()) return false;
+
+    health_ = BASE_HEALTH;
+    endAction();
     rangedAttackRequested_ = false;
     defenseCooldown_ = 0.0F;
-    dodgeElapsedTime_ = 0.0F;
     dodgeCooldown_ = 0.0F;
     lastDodgeDistance_ = 0.0F;
     meleeAttackCooldownRemaining_ = 0.0F;
     rangedAttackCooldownRemaining_ = 0.0F;
     stopMovingHorizontally();
+    return true;
 }
 
 bool Player::rangedAttack() {
@@ -101,18 +102,25 @@ bool Player::rangedAttack() {
 }
 
 void Player::setDefending(bool shouldDefend) {
-    isDefending_ = shouldDefend && defenseCooldown_ <= 0.0F;
-    if (isDefending_) {
+    if (!shouldDefend) {
+        if (isDefending()) endAction();
+        return;
+    }
+    if (!isAlive() || defenseCooldown_ > 0.0F) return;
+    // 只能从"没有动作"进入防御：闪避或攻击结束后的下一帧会自动接上。
+    if (getActionState() != ActionState::None) return;
+
+    if (beginAction(ActionState::Blocking)) {
         rangedAttackRequested_ = false;
     }
 }
 
 bool Player::isDefending() const {
-    return isDefending_;
+    return getActionState() == ActionState::Blocking;
 }
 
 bool Player::isDodging() const {
-    return isDodging_;
+    return getActionState() == ActionState::Dodging;
 }
 
 bool Player::isDodgeCoolingDown() const {
@@ -126,33 +134,32 @@ bool Player::consumeRangedAttackRequest() {
 }
 
 bool Player::blockNextAttack() {
-    if (!isDefending_) return false;
+    if (!isDefending()) return false;
 
-    isDefending_ = false;
+    endAction();
     defenseCooldown_ = DEFENSE_COOLDOWN;
     return true;
 }
 
 bool Player::startDodge(bool dodgeRight) {
     // 闪避本体和闪避冷却期间均不能再次触发。
-    if (isDodging_ || dodgeCooldown_ > 0.0F) return false;
+    if (!isAlive() || isDodging() || dodgeCooldown_ > 0.0F) return false;
+    if (!beginAction(ActionState::Dodging)) return false;
 
-    isDodging_ = true;
     isMovingHorizontally_ = true;
     dodgeRight_ = dodgeRight;
-    dodgeElapsedTime_ = 0.0F;
     dodgeCooldown_ = DODGE_COOLDOWN;
     return true;
 }
 
 bool Player::tryBeginMeleeAttack() {
-    if (isDefending_) return false;
+    if (isDefending()) return false;
 
     return Character::tryBeginMeleeAttack();
 }
 
 bool Player::tryBeginRangedAttack() {
-    if (isDefending_) return false;
+    if (isDefending()) return false;
 
     return Character::tryBeginRangedAttack();
 }
