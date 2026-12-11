@@ -1,0 +1,224 @@
+#include "engine/main_menu.h"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <string>
+
+namespace {
+
+constexpr float BUTTON_WIDTH = 320.0F;
+constexpr float BUTTON_HEIGHT = 48.0F;
+constexpr float BUTTON_GAP = 12.0F;
+constexpr float FIRST_BUTTON_Y = 140.0F;
+constexpr float FEEDBACK_LIFETIME = 2.0F;
+
+// 按钮文字的语言 key，实际文字在 lang/*.json。
+const std::array<const char*, MainMenu::MAIN_OPTION_COUNT> MAIN_OPTION_KEYS{
+    "main_menu.select_level",
+    "main_menu.training",
+    "common.settings",
+    "main_menu.quit"};
+
+Rectangle getOptionRectangle(int optionIndex) {
+    return Rectangle{
+        (static_cast<float>(GetScreenWidth()) - BUTTON_WIDTH) / 2.0F,
+        FIRST_BUTTON_Y + optionIndex * (BUTTON_HEIGHT + BUTTON_GAP),
+        BUTTON_WIDTH,
+        BUTTON_HEIGHT};
+}
+
+int hitTestOption(int optionCount, float mouseX, float mouseY) {
+    for (int optionIndex = 0; optionIndex < optionCount; ++optionIndex) {
+        if (CheckCollisionPointRec(
+                Vector2{mouseX, mouseY}, getOptionRectangle(optionIndex))) {
+            return optionIndex;
+        }
+    }
+    return -1;
+}
+
+} // namespace
+
+MainMenu::MainMenu()
+    : selectedOptionIndex_(0),
+      feedbackRemainingTime_(0.0F),
+      previousMouseX_(0.0F),
+      previousMouseY_(0.0F),
+      hasPreviousMousePosition_(false),
+      background_{},
+      backgroundLoaded_(false) {
+}
+
+MainMenu::~MainMenu() {
+    // 纹理必须在 CloseWindow 前由 unloadAssets() 释放；这里不调用 raylib。
+}
+
+void MainMenu::loadAssets() {
+    if (backgroundLoaded_) return;
+
+    std::string path = BACKGROUND_IMAGE_PATH;
+    if (!FileExists(path.c_str())) {
+        path = std::string(GetApplicationDirectory()) + BACKGROUND_IMAGE_PATH;
+    }
+    if (!FileExists(path.c_str())) return; // 没有背景图：使用占位背景
+
+    background_ = LoadTexture(path.c_str());
+    backgroundLoaded_ = background_.id != 0;
+}
+
+void MainMenu::unloadAssets() {
+    if (!backgroundLoaded_) return;
+
+    UnloadTexture(background_);
+    background_ = Texture2D{};
+    backgroundLoaded_ = false;
+}
+
+void MainMenu::open() {
+    selectedOptionIndex_ = 0;
+    feedbackMessage_.clear();
+    feedbackRemainingTime_ = 0.0F;
+    hasPreviousMousePosition_ = false;
+}
+
+MainMenuAction MainMenu::updateFromDevices(float deltaTime) {
+    const Vector2 mousePosition = GetMousePosition();
+    const bool mouseMoved = !hasPreviousMousePosition_ ||
+        mousePosition.x != previousMouseX_ ||
+        mousePosition.y != previousMouseY_;
+
+    PauseMenuInput input;
+    input.cancelPressed = IsKeyPressed(KEY_ESCAPE);
+    input.previousPressed = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W);
+    input.nextPressed = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S);
+    input.confirmPressed =
+        IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
+    if (mouseMoved) {
+        input.hoveredOption = hitTestOption(
+            MAIN_OPTION_COUNT, mousePosition.x, mousePosition.y);
+    }
+    if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
+        input.activatedOption = hitTestOption(
+            MAIN_OPTION_COUNT, mousePosition.x, mousePosition.y);
+    }
+
+    previousMouseX_ = mousePosition.x;
+    previousMouseY_ = mousePosition.y;
+    hasPreviousMousePosition_ = true;
+    return handleInput(input, deltaTime);
+}
+
+MainMenuAction MainMenu::handleInput(
+    const PauseMenuInput& input, float deltaTime) {
+    feedbackRemainingTime_ =
+        std::max(0.0F, feedbackRemainingTime_ - deltaTime);
+
+    // 主菜单是最底层页面，按 Esc 不做任何事（见 canCancelUIPage）。
+    if (input.cancelPressed) return MainMenuAction::None;
+
+    const int optionCount = MAIN_OPTION_COUNT;
+    if (input.hoveredOption >= 0 && input.hoveredOption < optionCount) {
+        selectedOptionIndex_ = input.hoveredOption;
+    }
+    if (input.previousPressed) {
+        selectedOptionIndex_ =
+            (selectedOptionIndex_ + optionCount - 1) % optionCount;
+    }
+    if (input.nextPressed) {
+        selectedOptionIndex_ = (selectedOptionIndex_ + 1) % optionCount;
+    }
+
+    if (input.activatedOption >= 0 && input.activatedOption < optionCount) {
+        selectedOptionIndex_ = input.activatedOption;
+        return activateSelectedOption();
+    }
+    if (input.confirmPressed) {
+        return activateSelectedOption();
+    }
+    return MainMenuAction::None;
+}
+
+void MainMenu::draw(const UiText& text) const {
+    drawBackground(text);
+
+    text.drawCentered(text.text("game.title"), 48, 48, RAYWHITE);
+
+    for (int optionIndex = 0; optionIndex < MAIN_OPTION_COUNT; ++optionIndex) {
+        const bool selected = optionIndex == selectedOptionIndex_;
+        const Rectangle optionRectangle = getOptionRectangle(optionIndex);
+        // 按钮占位：纯色圆角矩形，以后可以换成按钮贴图。
+        DrawRectangleRounded(
+            optionRectangle, 0.14F, 6,
+            selected ? Color{43, 111, 154, 255} : Color{48, 57, 72, 230});
+        DrawRectangleRoundedLinesEx(
+            optionRectangle, 0.14F, 6, selected ? 2.0F : 1.0F,
+            selected ? SKYBLUE : Color{86, 96, 112, 255});
+
+        text.drawInRectangle(
+            text.text(MAIN_OPTION_KEYS[static_cast<std::size_t>(optionIndex)]),
+            optionRectangle, 22, selected ? WHITE : LIGHTGRAY);
+    }
+
+    if (feedbackRemainingTime_ > 0.0F && !feedbackMessage_.empty()) {
+        text.drawCentered(
+            text.text(feedbackMessage_), GetScreenHeight() - 56, 18, ORANGE);
+    }
+    text.drawCentered(
+        text.text("main_menu.hint"), GetScreenHeight() - 30, 16, LIGHTGRAY);
+}
+
+int MainMenu::getSelectedOptionIndex() const {
+    return selectedOptionIndex_;
+}
+
+bool MainMenu::hasBackgroundImage() const {
+    return backgroundLoaded_;
+}
+
+std::string MainMenu::getVisibleFeedback() const {
+    if (feedbackRemainingTime_ <= 0.0F) return std::string();
+    return feedbackMessage_;
+}
+
+MainMenuAction MainMenu::activateSelectedOption() {
+    switch (selectedOptionIndex_) {
+        case 0:
+            // 关卡选择还没有内容，先给一个提示，证明按钮能点。
+            feedbackMessage_ = "main_menu.level_select_coming_soon";
+            feedbackRemainingTime_ = FEEDBACK_LIFETIME;
+            return MainMenuAction::SelectLevel;
+        case 1:
+            return MainMenuAction::StartTraining;
+        case 2:
+            return MainMenuAction::OpenSettings;
+        case 3:
+            return MainMenuAction::Quit;
+        default:
+            return MainMenuAction::None;
+    }
+}
+
+void MainMenu::drawBackground(const UiText& text) const {
+    if (backgroundLoaded_) {
+        DrawTexturePro(
+            background_,
+            Rectangle{0.0F, 0.0F,
+                      static_cast<float>(background_.width),
+                      static_cast<float>(background_.height)},
+            Rectangle{0.0F, 0.0F,
+                      static_cast<float>(GetScreenWidth()),
+                      static_cast<float>(GetScreenHeight())},
+            Vector2{0.0F, 0.0F}, 0.0F, WHITE);
+        return;
+    }
+
+    // 背景占位：上下渐变，左上角标注占位图的路径。
+    DrawRectangleGradientV(
+        0, 0, GetScreenWidth(), GetScreenHeight(),
+        Color{20, 24, 40, 255}, Color{60, 30, 50, 255});
+    text.draw(
+        text.text("main_menu.background_placeholder") + " (" +
+            BACKGROUND_IMAGE_PATH + ")",
+        12, 12, 14, Color{150, 150, 170, 255});
+}

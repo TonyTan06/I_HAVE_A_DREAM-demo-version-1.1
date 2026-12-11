@@ -1,5 +1,24 @@
 cmake_minimum_required(VERSION 3.20)
 
+# Apple Silicon 上如果用的是 Intel 版 cmake/ninja（例如 /usr/local/bin 下的旧 Homebrew），
+# 整个构建会在 Rosetta 下以 x86_64 运行，命令行工具的 xcrun 只有 arm64 版本，编译会报
+# "unable to load libxcrun ... need 'x86_64'"。这里在配置阶段提前给出明确提示。
+if(CMAKE_HOST_APPLE)
+    execute_process(
+        COMMAND sysctl -n sysctl.proc_translated
+        OUTPUT_VARIABLE I_HAVE_A_DREAM_ROSETTA
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET)
+    if(I_HAVE_A_DREAM_ROSETTA STREQUAL "1")
+        message(FATAL_ERROR
+            "CMake 正在 Rosetta（x86_64）下运行：${CMAKE_COMMAND}\n"
+            "请改用 arm64 原生的 cmake 和 ninja，例如：\n"
+            "  /opt/homebrew/bin/brew install cmake ninja\n"
+            "  export PATH=/opt/homebrew/bin:$PATH\n"
+            "然后删除 build 目录重新配置。详见 README 的“macOS（Apple Silicon）”一节。")
+    endif()
+endif()
+
 project(I_HAVE_A_DREAM VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -45,30 +64,96 @@ else()
 endif()
 
 # ============================================================
+# nlohmann/json dependency（读取 lang/*.json 和 settings.json）
+# ============================================================
+# Priority:
+# 1. Use local third_party/nlohmann_json if it exists
+# 2. Otherwise download the release archive using FetchContent
+# ============================================================
+
+set(LOCAL_JSON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/nlohmann_json")
+
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+
+if(EXISTS "${LOCAL_JSON_DIR}/CMakeLists.txt")
+    message(STATUS "Using local nlohmann/json from third_party/nlohmann_json")
+
+    add_subdirectory(
+        "${LOCAL_JSON_DIR}"
+        "${CMAKE_BINARY_DIR}/third_party/nlohmann_json"
+        EXCLUDE_FROM_ALL
+    )
+else()
+    message(STATUS "Local nlohmann/json not found. Fetching nlohmann/json from GitHub.")
+
+    FetchContent_Declare(
+        nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+
+    FetchContent_MakeAvailable(nlohmann_json)
+endif()
+
+# ============================================================
 # Game domain library
 # ============================================================
 
 set(GAME_DOMAIN_SOURCES
-    src/character.cpp
-    src/combat_system.cpp
-    src/player.cpp
-    src/player_controller.cpp
-    src/player_shadow.cpp
-    src/player_sprite_renderer.cpp
-    src/platform_system.cpp
-    src/shadow_manager.cpp
-    src/enemy.cpp
-    src/melee_enemy.cpp
-    src/ranged_enemy.cpp
-    src/projectile_system.cpp
-    src/item.cpp
+    src/entities/character.cpp
+    src/entities/enemy.cpp
+    src/entities/enemies/melee_enemy.cpp
+    src/entities/enemies/training_enemy.cpp
+    src/entities/enemies/ranged_enemy.cpp
+    src/entities/item.cpp
+    src/entities/player.cpp
+    src/entities/player_shadow.cpp
+    src/input/player_controller.cpp
+    src/localization/localization.cpp
+    src/rendering/character_renderer.cpp
+    src/rendering/hud_renderer.cpp
+    src/rendering/player_sprite_renderer.cpp
+    src/rendering/ui_text.cpp
+    src/systems/combat_system.cpp
+    src/systems/platform_system.cpp
+    src/systems/player_action_system.cpp
+    src/systems/projectile_system.cpp
+    src/systems/save_game_store.cpp
+    src/systems/settings_store.cpp
+    src/systems/shadow_manager.cpp
+    src/world/game_world.cpp
 )
 
 add_library(game_domain ${GAME_DOMAIN_SOURCES})
 
-target_link_libraries(game_domain PUBLIC raylib)
+target_link_libraries(game_domain PUBLIC raylib nlohmann_json::nlohmann_json)
 
 target_include_directories(game_domain PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+
+# ============================================================
+# Engine and scenes
+# ============================================================
+
+add_library(game_app
+    src/engine/confirm_menu.cpp
+    src/engine/defeat_menu.cpp
+    src/engine/main_menu.cpp
+    src/engine/game_engine.cpp
+    src/engine/pause_controller.cpp
+    src/engine/pause_menu.cpp
+    src/engine/settings_menu.cpp
+    src/engine/ui_page_stack.cpp
+    src/scenes/game_scene.cpp
+)
+
+target_link_libraries(game_app PUBLIC
+    game_domain
+    raylib
+)
+
+target_include_directories(game_app PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
 
@@ -78,7 +163,6 @@ target_include_directories(game_domain PUBLIC
 
 add_executable(I_HAVE_A_DREAM
     src/main.cpp
-    src/scene.cpp
 )
 
 # Keep the executable directly in build/ for both single- and multi-config
@@ -92,15 +176,17 @@ set_target_properties(I_HAVE_A_DREAM PROPERTIES
 )
 
 target_link_libraries(I_HAVE_A_DREAM PRIVATE
-    game_domain
-    raylib
+    game_app
 )
 
-# 将资源复制到可执行文件旁边，使从 build/ 目录直接运行时也能找到素材。
+# 将资源和语言文件复制到可执行文件旁边，使从 build/ 目录直接运行时也能找到素材。
 add_custom_command(TARGET I_HAVE_A_DREAM POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:I_HAVE_A_DREAM>/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/lang"
+        "$<TARGET_FILE_DIR:I_HAVE_A_DREAM>/lang"
 )
 
 # ============================================================
@@ -116,6 +202,7 @@ function(enable_project_warnings target)
 endfunction()
 
 enable_project_warnings(game_domain)
+enable_project_warnings(game_app)
 enable_project_warnings(I_HAVE_A_DREAM)
 
 # macOS frameworks needed by raylib
@@ -177,18 +264,19 @@ if(ENABLE_TESTS)
         )
     endif()
 
-    add_executable(game_tests
-        ${TEST_SOURCES}
-        src/scene.cpp
-    )
+    add_executable(game_tests ${TEST_SOURCES})
 
     target_link_libraries(game_tests PRIVATE
-        game_domain
+        game_app
         GTest::gtest_main
-        raylib
     )
 
     enable_project_warnings(game_tests)
+
+    # 测试直接读源码里的 lang/，检查各语言文件的 key 是否一致。
+    target_compile_definitions(game_tests PRIVATE
+        I_HAVE_A_DREAM_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lang"
+    )
 
     include(GoogleTest)
     gtest_discover_tests(game_tests)

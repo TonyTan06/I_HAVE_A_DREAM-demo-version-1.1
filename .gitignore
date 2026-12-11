@@ -12,7 +12,11 @@ build/
 build-tests/
 build-asan/
 build-debug/
+build-arm64/
 
 *.dSYM/
 
 third_party/
+
+# 字体压缩包只保留解压出来的 ttf 和许可证
+assets/fonts/*.zip

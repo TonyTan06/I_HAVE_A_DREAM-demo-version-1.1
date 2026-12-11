@@ -1,0 +1,56 @@
+{
+    "language": {
+        "name": "中文"
+    },
+    "game": {
+        "title": "I Have A Dream"
+    },
+    "common": {
+        "label_separator": "：",
+        "on": "开",
+        "off": "关",
+        "back": "返回",
+        "settings": "设置",
+        "save_and_quit": "保存并退出",
+        "save_failed": "保存失败，游戏没有关闭"
+    },
+    "main_menu": {
+        "select_level": "选择关卡",
+        "training": "训练",
+        "quit": "退出游戏",
+        "level_select_coming_soon": "选择关卡：敬请期待",
+        "background_placeholder": "背景占位图",
+        "hint": "W/S 或方向键：选择    回车 / 鼠标：确认"
+    },
+    "settings": {
+        "title": "设置",
+        "fullscreen": "全屏",
+        "language": "语言",
+        "hint": "W/S 或方向键：选择    回车 / 鼠标：确认    Esc：返回"
+    },
+    "pause": {
+        "title": "暂停",
+        "resume": "继续游戏",
+        "save": "保存",
+        "main_menu": "返回主菜单",
+        "game_saved": "已保存",
+        "hint": "W/S 或方向键：选择    回车 / 鼠标：确认    Esc：继续"
+    },
+    "defeat": {
+        "title": "你死了",
+        "continue": "继续",
+        "hint": "W/S 或方向键：选择    回车：确认"
+    },
+    "confirm": {
+        "yes": "是",
+        "no": "否",
+        "main_menu_title": "返回主菜单？",
+        "main_menu_message": "进度不会自动保存。",
+        "save_and_quit_title": "保存并退出？",
+        "save_and_quit_message": "保存后游戏将会关闭。",
+        "hint": "A/D 或方向键：选择    回车 / 鼠标：确认    Esc：否"
+    },
+    "hud": {
+        "controls": "A/D 或方向键：移动    空格：跳跃    J：近战    K：远程    U：防御    L：闪避       Esc：暂停"
+    }
+}

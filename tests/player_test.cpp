@@ -1,165 +1,143 @@
-#include "player.h"
+#include "entities/player.h"
 
 #include <gtest/gtest.h>
 
-TEST(PlayerTest, StartsAtLevelOneWithNoGold) {
-    Player player("Johnny");
-
-    EXPECT_EQ(player.getLevel(), 1);
-    EXPECT_EQ(player.getGold(), 0);
-    EXPECT_EQ(player.getExperience(), 0);
-    EXPECT_EQ(player.getMaxJumpCount(), 2);
-    EXPECT_FLOAT_EQ(player.getHealth(), 10.0F);
-    EXPECT_FLOAT_EQ(player.getMaxHealth(), 10.0F);
-    EXPECT_FLOAT_EQ(player.getAttackDamage(), 5.0F);
+TEST(PlayerTest, StartsWithCurrentBaseHealthAndPosition) {
+    Player player("Player");
+    EXPECT_FLOAT_EQ(player.getX(), 140.0F);
+    EXPECT_EQ(player.getHealth(), 1);
     EXPECT_EQ(player.getFaction(), Faction::Friendly);
-    EXPECT_TRUE(player.isFacingRight());
-    EXPECT_FALSE(player.isMovingHorizontally());
-    EXPECT_FLOAT_EQ(player.getHitboxWidth(), 96.0F);
-    EXPECT_FLOAT_EQ(player.getHitboxHeight(), 128.0F);
 }
 
-TEST(PlayerTest, CanRecoverToFullHealthAfterDeath) {
-    Player player("Johnny");
+TEST(PlayerTest, ReviveRestoresOneHealthAndClearsPendingAction) {
+    Player player("Player");
+    ASSERT_TRUE(player.rangedAttack());
+    ASSERT_TRUE(player.tryBeginMeleeAttack());
+    ASSERT_TRUE(player.startDodge(true));
+    // 闪避期间无敌，等闪避结束后再受伤。
+    player.update(Player::DODGE_DURATION, 980.0F);
+    player.takeDamage();
+    ASSERT_FALSE(player.isAlive());
+    EXPECT_FALSE(player.revive()); // 死亡演出中不能复活
 
-    player.takeDamage(player.getMaxHealth());
-    player.heal(player.getMaxHealth());
-
+    player.update(Player::DYING_DURATION, 980.0F);
+    ASSERT_TRUE(player.isDead());
+    EXPECT_TRUE(player.revive());
     EXPECT_TRUE(player.isAlive());
-    EXPECT_FLOAT_EQ(player.getHealth(), player.getMaxHealth());
-}
-
-TEST(PlayerTest, FacesTheDirectionOfItsLastHorizontalMovement) {
-    Player player("Johnny");
-
-    player.moveLeft(0.0F);
-    EXPECT_FALSE(player.isFacingRight());
-
-    player.moveRight(0.0F);
-    EXPECT_TRUE(player.isFacingRight());
-}
-
-TEST(PlayerTest, LimitsRangedAttackToOneShotEveryThreeQuartersOfASecond) {
-    Player player("Johnny");
-
-    player.rangedAttack();
-    EXPECT_TRUE(player.consumeRangedAttackRequest());
-
-    player.rangedAttack();
+    EXPECT_EQ(player.getLifeState(), LifeState::Alive);
+    EXPECT_EQ(player.getHealth(), 1);
     EXPECT_FALSE(player.consumeRangedAttackRequest());
-
-    player.update(0.75F);
-    player.rangedAttack();
-    EXPECT_TRUE(player.consumeRangedAttackRequest());
-}
-
-TEST(PlayerTest, BlocksOneAttackThenHasTwoSecondCooldown) {
-    Player player("Johnny");
-    player.setDefending(true);
-
-    EXPECT_TRUE(player.isDefending());
-    EXPECT_TRUE(player.blockNextAttack());
-    EXPECT_FALSE(player.isDefending());
-
-    player.setDefending(true);
-    EXPECT_FALSE(player.isDefending());
-    player.update(2.0F);
-    player.setDefending(true);
-    EXPECT_TRUE(player.isDefending());
-}
-
-TEST(PlayerTest, DefensePreventsRangedAttackRequest) {
-    Player player("Johnny");
-    player.setDefending(true);
-    player.rangedAttack();
-
-    EXPECT_FALSE(player.consumeRangedAttackRequest());
-}
-
-TEST(PlayerTest, DodgesOneSecondOfMovementDistanceInTwoTenthsOfASecond) {
-    Player player("Johnny");
-    const float startingX = player.getX();
-
-    EXPECT_TRUE(player.startDodge(true));
-    player.update(0.2F);
-
     EXPECT_FALSE(player.isDodging());
-    EXPECT_FLOAT_EQ(player.getX(), startingX + player.getMoveSpeed());
-    EXPECT_FLOAT_EQ(player.getLastDodgeDistance(), player.getMoveSpeed());
-    EXPECT_TRUE(player.isDodgeCoolingDown());
-    EXPECT_FALSE(player.startDodge(true));
-
-    player.update(4.8F);
     EXPECT_FALSE(player.isDodgeCoolingDown());
+    EXPECT_TRUE(player.isMeleeAttackReady());
+    EXPECT_TRUE(player.isRangedAttackReady());
+}
+
+TEST(PlayerTest, DefensePreventsBothAttackTypes) {
+    Player player("Player");
+    player.setDefending(true);
+    EXPECT_FALSE(player.tryBeginMeleeAttack());
+    EXPECT_FALSE(player.rangedAttack());
+    EXPECT_FALSE(player.consumeRangedAttackRequest());
+}
+
+TEST(PlayerTest, RangedRequestCanBeConsumedOnce) {
+    Player player("Player");
+    ASSERT_TRUE(player.rangedAttack());
+    EXPECT_TRUE(player.consumeRangedAttackRequest());
+    EXPECT_FALSE(player.consumeRangedAttackRequest());
+    EXPECT_FALSE(player.rangedAttack());
+    player.update(1.0F, 980.0F);
+    EXPECT_TRUE(player.rangedAttack());
+}
+
+TEST(PlayerTest, PlayerDyingAnimationLastsOneSecond) {
+    Player player("Player");
+    EXPECT_FLOAT_EQ(player.getDyingDuration(), 1.0F);
+    player.takeDamage();
+
+    player.update(0.9F, 980.0F);
+    EXPECT_EQ(player.getLifeState(), LifeState::Dying);
+    player.update(0.1F, 980.0F);
+    EXPECT_EQ(player.getLifeState(), LifeState::Dead);
+}
+
+TEST(PlayerTest, DefendingAndDodgingAreMutuallyExclusive) {
+    Player player("Player");
+    player.setDefending(true);
+    ASSERT_EQ(player.getActionState(), ActionState::Blocking);
+
+    // 防御中按下闪避：立刻退出防御开始闪避。
+    ASSERT_TRUE(player.startDodge(true));
+    EXPECT_EQ(player.getActionState(), ActionState::Dodging);
+    EXPECT_FALSE(player.isDefending());
+
+    // 闪避中按住防御：不会进入防御。
+    player.setDefending(true);
+    EXPECT_TRUE(player.isDodging());
+    EXPECT_FALSE(player.isDefending());
+}
+
+TEST(PlayerTest, HeldDefenseStartsRightAfterDodgeEnds) {
+    Player player("Player");
+    ASSERT_TRUE(player.startDodge(true));
+    player.update(Player::DODGE_DURATION, 980.0F);
+    EXPECT_EQ(player.getActionState(), ActionState::None);
+
+    player.setDefending(true);
+    EXPECT_TRUE(player.isDefending());
+}
+
+TEST(PlayerTest, HeldDefenseResumesWhenCooldownEnds) {
+    Player player("Player");
+    player.setDefending(true);
+    ASSERT_TRUE(player.blockNextAttack());
+    EXPECT_EQ(player.getActionState(), ActionState::None);
+
+    // 冷却中一直按住防御：不会进入防御。
+    player.update(1.5F, 980.0F);
+    player.setDefending(true);
+    EXPECT_FALSE(player.isDefending());
+
+    // 冷却结束，不用重新按下就自动进入防御。
+    player.update(0.5F, 980.0F);
+    player.setDefending(true);
+    EXPECT_TRUE(player.isDefending());
+}
+
+TEST(PlayerTest, ReleasingDefenseReturnsToNone) {
+    Player player("Player");
+    player.setDefending(true);
+    player.setDefending(false);
+    EXPECT_EQ(player.getActionState(), ActionState::None);
+}
+
+TEST(PlayerTest, CannotDefendDuringAnAttack) {
+    Player player("Player");
+    ASSERT_TRUE(player.tryBeginMeleeAttack());
+    player.setDefending(true);
+    EXPECT_EQ(player.getActionState(), ActionState::Attacking);
+
+    player.update(Character::ATTACK_DURATION, 980.0F);
+    player.setDefending(true);
+    EXPECT_TRUE(player.isDefending());
+}
+
+TEST(PlayerTest, DodgeCancelsAnAttack) {
+    Player player("Player");
+    ASSERT_TRUE(player.tryBeginMeleeAttack());
     EXPECT_TRUE(player.startDodge(false));
+    EXPECT_TRUE(player.isDodging());
 }
 
-TEST(PlayerTest, AddsOnlyPositiveGold) {
-    Player player("Johnny");
-
-    player.addGold(25);
-    player.addGold(0);
-    player.addGold(-5);
-
-    EXPECT_EQ(player.getGold(), 25);
-}
-
-TEST(PlayerTest, CannotJumpMoreThanItsMaximumCount) {
-    Player player("Johnny");
-
-    player.jump();
-    player.jump();
-    player.jump();
-
-    EXPECT_EQ(player.getJumpCount(), player.getMaxJumpCount());
-}
-
-TEST(PlayerTest, LevelsUpWhenExperienceReachesThreshold) {
-    Player player("Johnny");
-    const int threshold = player.getExperienceThreshold();
-    player.takeDamage(5.0F);
-
-    player.addExperience(threshold);
-
-    EXPECT_EQ(player.getLevel(), 2);
-    EXPECT_FLOAT_EQ(player.getMaxHealth(), 15.0F);
-    EXPECT_FLOAT_EQ(player.getHealth(), 15.0F);
-    EXPECT_FLOAT_EQ(player.getAttackDamage(), 6.0F);
-    EXPECT_FLOAT_EQ(player.getAttacksPerSecond(), 0.1F);
-}
-
-TEST(PlayerTest, AddsExperienceFromAnEnemyKillReward) {
-    Player player("Johnny");
-    const int startingExperience = player.getExperience();
-
-    player.addExperience(5);
-
-    EXPECT_EQ(player.getExperience(), startingExperience + 5);
-}
-
-TEST(PlayerTest, AppliesDeviceIndependentMovementInput) {
+TEST(PlayerTest, CannotAttackWhileDodging) {
     Player player("Player");
-    PlayerInputState input;
-    input.moveLeftHeld = true;
-
-    player.applyInput(input, HorizontalInputDirection::Left, 0.5F);
-
-    EXPECT_FLOAT_EQ(player.getX(), 20.0F);
-    EXPECT_FALSE(player.isFacingRight());
-    EXPECT_TRUE(player.isMovingHorizontally());
+    ASSERT_TRUE(player.startDodge(true));
+    EXPECT_FALSE(player.tryBeginMeleeAttack());
+    EXPECT_FALSE(player.rangedAttack());
 }
 
-TEST(PlayerTest, UsesIdlePoseWhenHorizontalInputsCancelEachOther) {
+TEST(PlayerTest, RangedAttackReaches720Pixels) {
     Player player("Player");
-    PlayerInputState input;
-    input.moveLeftHeld = true;
-    input.moveRightHeld = true;
-
-    player.applyInput(
-        input,
-        PlayerController::resolveHorizontalDirection(input),
-        0.5F);
-
-    EXPECT_FALSE(player.isMovingHorizontally());
-    EXPECT_TRUE(player.isFacingRight());
+    EXPECT_FLOAT_EQ(player.getRangedAttackRange(), 720.0F);
 }

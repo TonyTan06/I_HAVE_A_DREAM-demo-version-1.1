@@ -1,8 +1,178 @@
-# 更新日志 （你们写完代码后写一下更新日志，AI写就完了） 
+# 更新日志
 
 本文档记录 `I_HAVE_A_DREAM-demo-version-1.0` 的主要功能变化。
 
 项目目前尚未创建正式的 Git Tag 或 GitHub Release，因此现阶段按照日期和开发阶段整理。
+较早的条目记录当时的实现；当前代码结构以最近的条目为准。
+
+## 待办事项
+
+### 等待素材和设计（下一步）
+
+- 地图设计方案
+- 地图素材
+- 人物动画
+- 敌人动画
+
+以上给出后，再开始做第一个演示关卡（可选方案：关卡用 JSON 文件描述，由 `LevelLoader` 读取；地图用 Tiled 编辑后导出）。
+
+### 等演示关卡出来后再做的状态改动
+
+- 训练场景：返回主菜单时重置关卡，再次进入训练从头开始（`Scene` 增加 `resetLevel()`）。
+- 正式关卡：返回主菜单时要保存当前关卡进度，确认页"返回主菜单？/ 进度不会自动保存。"的文字要随之修改（训练场景和正式关卡可以用不同的说明文字）。
+
+## 2026-12-11：确认页、记住全屏、注释清理
+
+### 新增
+
+- 通用确认页 `UIPage::Confirm`（`engine/confirm_menu.h`）：`是 / 否` 两个按钮左右并排，打开时默认选中 `否`，`Esc` 等于 `否`。只能叠在暂停菜单或死亡页面上。页面只显示调用方传入的标题和说明（语言 key），要确认的动作由 `GameEngine` 的 `ConfirmRequest` 记下，选 `是` 后执行。
+- 暂停菜单的 `MAIN MENU`、`SAVE & QUIT` 和死亡页面的 `SAVE & QUIT` 现在都先弹出确认页。确认保存并退出但保存失败时，回到原页面并显示保存失败。
+- 语言文件新增 `confirm` 分组（`confirm.yes`、`confirm.no`、标题、说明和提示）。
+- 全屏设置写入 `settings.json`（`GameSettings::fullscreen`），设置页切换后立即保存，下次启动自动恢复。
+
+### 调整
+
+- `SettingsStore::load()` 每个字段单独读取，缺少或类型错误的字段只影响它自己；旧的只有 `language` 的 `settings.json` 继续可用。以后加音量、按键等设置时，按 `settings_store.h` 注释里的三步添加。
+- 打开死亡页面的条件改为 `GameEngine::shouldOpenDefeatPage()`：检查整个页面栈里有没有死亡页面，死亡页面上叠着确认页时不会被重新打开。
+
+### 清理
+
+- `engine/game_event.h` 的注释不再提已删除的 `GameState`，改为对比 `AppState / LevelState`。
+- `tests/state_machine_test.cpp` 里沿用旧名字的别名 `GameStateManager / GameState` 改为 `TestStateMachine / AppState`。
+
+## 2026-12-11：语言配置（中文 / 英文）
+
+### 新增
+
+- 语言文件夹 `lang/`：`en.json`（英文）和 `zh.json`（中文）。所有界面文字改为语言 key（例如 `pause.resume`），文字只写在语言文件里。构建时 `lang/` 和 `assets/` 一样复制到可执行文件旁边。
+- `localization/localization.h`：读取 `lang/<code>.json`，嵌套分组展平成 `分组.key`；查找顺序为当前语言 → 英文 → key 本身。
+- `rendering/ui_text.h`：所有 UI 文字的绘制入口，按 key 取文字并用像素字体 Fusion Pixel 12px（`assets/fonts/`，OFL 许可）绘制；字号对齐到 12 的整数倍保证清晰；字体只生成所有语言文件里用到的字。
+- `systems/settings_store.h`：`settings.json`（和存档同一目录）记住玩家选的语言。第一次启动的默认语言是 `GameConfig::DEFAULT_LANGUAGE`（`zh`）。
+- 设置页新增 `LANGUAGE / 语言` 选项，在 `lang/` 里的语言之间循环切换，立即生效并写入 `settings.json`。
+- 新依赖 nlohmann/json 3.12.0（FetchContent 下载，或放在 `third_party/nlohmann_json`）。
+
+### 调整
+
+- `Scene::draw()` 改为 `draw(const UiText&)`；主页面、暂停菜单、设置页、死亡页面的 `draw()` 都接收 `UiText`。
+- 主页面、暂停菜单、死亡页面的提示信息改为保存语言 key（例如 `getVisibleFeedback()` 返回 `main_menu.level_select_coming_soon`）。
+- 测试 `ProjectLanguageFilesHaveSameKeysAsEnglish` 检查每个语言文件的 key 和 `en.json` 完全一致。
+
+### 修复
+
+- 像素字体发糊：raylib 的字号是行高（ascent - descent），这款字体行高是字大小的 16/12 倍，按 12 加载时字形被缩成 9 像素。现在按 `UiText::FONT_LOAD_SIZE = 16` 加载，字形正好落在 12×12 像素格上，绘制时只做整数倍放大（字高 12、24、36、48）。换字体时需要按新字体重新计算。
+
+## 2026-12-11：UIPage 页面状态
+
+### 新增
+
+- `UIPage`（`None`、`MainMenu`、`PauseMenu`、`Settings`、`Results`、`Defeat`）和页面栈 `UIPageStack`（`engine/ui_page_stack.h`）：根页面替换整个栈，设置页叠在主页面或暂停菜单上，返回时回到原页面；最上层页面变化时通知监听者。`Results` 只预留枚举和规则。
+- 共用设置页 `SettingsMenu`（`engine/settings_menu.h`），替换主页面的 Options 子页和暂停菜单的 Settings 子页。
+- 暂停菜单新增 `MAIN MENU`：`InGame → MainMenu`，入口为 `GameEngine::returnToMainMenu()`，以后的确认、存档提示在这里扩展。
+- `PauseFollowsPages`（`engine/page_pause_sync.h`）：页面栈中有暂停菜单时请求 `PauseReason::PauseMenu`，否则解除。
+
+### 调整
+
+- 主页面按钮 `OPTIONS` 改名 `SETTINGS`。
+- `GameEngine` 删除 `defeatMenuOpen_`，改为按当前页面更新和绘制；`shouldUpdateScene()` 增加当前页面参数，打开任何页面时场景都不推进。
+
+## 2026-12-08：主页面
+
+### 新增
+
+- 主页面 `MainMenu`（`engine/main_menu.h`）：启动后进入 `AppState::MainMenu`，标题 `I Have A Dream`，按钮 `SELECT LEVEL`（暂无后续，只显示提示）、`TRAINING`（进入测试场景）、`OPTIONS`（全屏开关、返回）、`QUIT GAME`。
+- 背景图占位：有 `assets/main_menu_background.png` 时显示图片，否则画渐变占位背景并标注路径。
+
+### 调整
+
+- `GameEngine` 启动流程从 `Booting → Loading → InGame` 改为 `Booting → MainMenu`，点 `TRAINING` 后才 `Loading → InGame` 并加载场景。
+
+## 2026-12-08：实体状态、敌人与死亡页面
+
+### 新增
+
+- `MovementState`（`Grounded`、`Rising`、`Falling`）替换 `Character::isGrounded_`，由竖直速度推导。
+- `LifeState`（`Alive`、`Dying`、`Dead`）：血量归零先进入死亡演出，主角 1 秒、敌人 0.5 秒（暂定）。死亡演出中不能行动、不能被选为目标。
+- `ActionState`（`None`、`Attacking`、`Blocking`、`Dodging`、`Hurt`）替换 `Player::isDefending_`、`isDodging_`，动作互斥，所有动作计时都在角色自己身上。攻击持续 0.15 秒，敌人受击硬直 0.3 秒。
+- `Character::isInvulnerable()`：闪避或受击硬直期间无敌，攻击和子弹都会穿过。
+- 死亡页面 `DefeatMenu`：主角死亡演出结束后弹出，`CONTINUE` 暂时回到出生点重开，`SAVE & QUIT` 保存后退出；不能用 `Esc` 关闭。
+- `Scene` 接口新增 `isDefeated()`、`restartLevel()`；`GameScene::restartLevel()` 复活主角并重新布置敌人。
+- 测试场景加入 `MeleeEnemy`（左，每 0.1 秒近战，用于测试受击硬直）和 `RangedEnemy`（右，每 2 秒远程，子弹飞 250 像素），都是 3 滴血、站着不动。
+
+### 调整
+
+- 主角死亡后不再当帧自动复活：进入 Dying 时发 `PlayerDied`，进入 Dead 时发 `LevelFailed`，关卡切到 `Defeat`。
+- 死亡后保存时写入出生点位置和基础生命，避免以后读档直接死亡。
+- 近战和远程改为按住连续攻击：输入字段改名为 `meleeAttackHeld`、`rangedAttackHeld`。
+- 防御与闪避互斥：防御中按闪避立刻闪避；闪避结束后按住防御直接进入防御；攻击的 0.15 秒内不能防御，闪避中不能攻击。
+- 删除 `GameScene` 的刀光计时器，刀光改为读取角色的近战 `Attacking` 状态，敌人挥刀也会显示。
+- `EnemyAIState` 改为【以后】，等敌人行为确定后再做。
+- 主角远程攻击距离从 240 提高到 720 像素。删除 `GameWorld` 的 500 像素弹道上限，子弹飞行距离只由发射者的远程攻击距离决定。
+- 敌人远程攻击只要索敌范围内有目标就会开火，远程攻击距离只决定子弹飞多远。
+
+## 2026-09-16：GameState、GameEvent 与帧反馈
+
+### 新增
+
+- 保留八个高层 `GameState`；`GameEngine` 持有唯一的 `GameStateManager`，从 `Booting` 开始，并通过 `transitionTo()` 切换加载、游玩、暂停、继续和退出状态。`GameStateChangedEvent` 继续向监听者提供切换前后的状态。
+- 新增 `GameEvent` 枚举，定义玩家死亡与复活、关卡、Boss 和游戏完成等一次性全局事件；当前只有 `PlayerDied` 和 `PlayerRespawned` 会真实产生。
+- `GameWorldFrameResult` 新增 `std::vector<GameEvent> events`。玩家死亡并在同一帧复活时，按实际顺序返回 `PlayerDied`、`PlayerRespawned`；普通帧不产生全局事件。
+- 补充 `GameEvent` 枚举、死亡／复活事件顺序和普通帧无事件测试。
+
+### 调整
+
+- `GameScene::updateWithInput()` 保留视觉计时和 `GameWorld::update()` 调用；新增 private `handleFrameResult()` 处理近战特效与伤害文字。全局 `events` 目前没有实际消费者，场景暂不处理。
+- 保留 `CombatSystem::AttackResult`、`PlayerActionFrameResult` 和 `GameWorldFrameResult::DamageEvent` 的局部结果职责；只整理相关注释，未引入 EventBus，也未改变 `GameStateManager` 的监听机制。
+
+## 2026-09-15：输入、实体、Systems 与 GameWorld V1 迁移
+
+### 输入与实体
+
+- 新增 `KeyBinding`、`KeyboardBindings`、`GamepadBindings` 和 `InputBindings`。键盘默认使用 `A/←`、`D/→`、空格、`J`、`K`、`U`、`L`；手柄默认将跳跃、近战、远程和闪避绑定到右侧面键的下、左、上、右，防御绑定到左肩键。
+- `PlayerController` 通过长期存在的 `InputBindings` 引用读取键位。第一版只读取手柄 0：左摇杆 X 轴使用 `0.2F` deadzone，并与 D-Pad 左右合并移动；未连接手柄时安全返回空输入。键盘与手柄的七个设备无关动作继续按字段 OR 合并，保留 Held／Pressed 语义。
+- 删除旧的 `MeleeEnemy`、`RangedEnemy`、`HybridEnemy` 及固定敌人测试；敌人种类尚未确定，运行时敌人列表允许为空。`Character`、`Player`、`PlayerShadow` 的更新统一接收 `worldGravity`，不恢复旧攻击伤害和最大生命 API。
+- `PlayerShadow` 在生成时复制玩家的近战、远程和防御范围；旧 Shadow 技能输入与尚未实现的历史攻击回放未接入当前七动作输入。
+
+### Gameplay 与场景
+
+- 新增 `GameWorld`，持有 Player、出生点、ShadowManager、PlayerActionSystem、CombatSystem、ProjectileSystem、PlatformSystem、主地面和空的 `std::vector<std::unique_ptr<Enemy>>`。`WORLD_GRAVITY = 980.0F` 由 GameWorld 传给角色和 Shadow 更新。
+- 将玩家动作、物理与落地、友方弹道、战斗判定、弹道结算、Shadow 生命周期和 prototype 复活迁入 `GameWorld::update()`。`GameScene` 只负责输入、绘制顺序、视觉反馈与存档，并保留可注入输入的 `updateWithInput()`。
+- `CombatSystem` 使用当前基础 `Enemy&` 和角色攻击 API；近战与防御范围直接读取攻击者和 Player 属性，移除系统内重复范围字段及双参数构造。`ProjectileSystem` 按当前 `Character::takeDamage()` 结算一次有效受击。
+- Player 死亡后恢复当前基础生命及动作状态，在出生点落地，并通过 `ProjectileSystem::clear()` 和 `ShadowManager::reset()` 清除上一条生命的弹道、影子和记录状态。
+- `GameScene::save()` 从 GameWorld 的 Player 读取位置、生命和朝向；快照中等级、经验和金币仍为存档格式默认值，当前 Player 已没有这些属性。
+
+### Rendering 与构建验证
+
+- `CharacterRenderer` 拆分为 `drawPlayer()`、`drawShadow()`、`drawEnemy()`，移除旧固定敌人视图和 `CharacterEffectView`；敌人刀刃绘制统一为 `drawEnemyBlade()`。HUD 不再接收无用的 Player 参数；`PlayerSpriteRenderer` 与伤害文字视图保持原有职责。
+- 使用独立的 `build-arm64/` 重新配置并构建 Apple Silicon 产物，避免旧 `build/` 中的 x86_64 CMake/Ninja 缓存；未通过修改 gameplay 源码或关闭 `-Werror` 解决架构问题。
+- 将测试迁移到当前实体、输入、Systems、GameWorld 和 GameScene API，移除依赖已删除敌人类型的测试。2026-09-16 的完整 arm64 构建成功，最新 `ctest` 为 **74/74 通过**。
+
+## 2026-08-03：游戏流程状态
+
+### 新增
+
+- 新增 `GameState`，统一描述启动、菜单、加载、游玩、暂停、胜利、失败和退出等高层游戏流程状态。
+- 新增 `GameStateManager` 与 `GameStateChangedEvent`；状态实际变化时会向监听者发送前后状态，供后续音乐、UI 和场景管理系统订阅。
+- `GameEngine` 现在可查询全局游戏状态；当前启动流程会依次标记为 `Booting → Loading → Playing → Exiting`。
+- 补充状态切换、重复状态过滤、多监听者、取消监听和空监听者校验测试。
+- 新增 `Esc` 暂停菜单，提供继续游戏、设置、保存、保存并退出四个选项；支持键盘和鼠标操作。
+- 设置页新增窗口与全屏切换；菜单保持 `Paused` 状态，不额外污染全局状态枚举。
+- 新增版本化玩家存档快照，保存位置、生命、等级、经验、金币和朝向；存档先写临时文件再安全替换正式文件。
+- 存档默认写入各平台用户数据目录；保存失败时会保留暂停菜单，“保存并退出”不会绕过失败直接关闭游戏。
+- 补充暂停菜单导航、嵌套状态事件、存档写入替换、失败保护和 `GameScene` 快照集成测试。
+- 新增 `PlayerActionSystem`，集中解释设备无关操作，并控制玩家与技能 1 影子的移动、跳跃、攻击、防御和闪避。
+- 补充动作方向冲突、防御抑制攻击、闪避、影子同步和技能 2 同帧交换顺序测试。
+
+### 调整
+
+- raylib 的默认 `Esc` 退出键已关闭；窗口关闭按钮仍可正常退出。
+- `Paused` 状态下不再更新游戏场景，仅绘制冻结画面和暂停菜单覆盖层。
+- 项目自有 `src/` 与 `tests/` 不再使用 C++ lambda；局部逻辑改为具名成员 helper、静态 helper 或具名回调 helper，并保持原有回调生命周期与状态派发顺序。
+- `PlayerInputState` 拆分为独立的输入数据对象；`PlayerController` 只负责设备采集和多设备状态合并。
+- 删除 `Player::applyInput()` 与 `PlayerShadow::applyInput()`；角色实体不再引用输入控制器、输入状态或按键方向类型。
+- `GameScene::update()` 拆分为十个具名帧阶段；主更新只保留动作、物理、表现、战斗、弹道、生命周期和奖励的顺序编排。
+- 新增 `GameScene::updateWithInput()`，让其他控制器、AI、回放和测试可以直接提交 `PlayerInputState` 并复用同一帧管线。
+- 远程敌人的索敌、转向和攻击冷却判定下沉到 `CombatSystem`；场景只保留关卡相关的弹道参数与生成工作。
+- 补充场景输入同帧进入物理、玩家边界限制，以及远程敌人目标与冷却行为测试。
 
 ## 2026-07-23：玩家双帧测试素材
 
@@ -28,7 +198,7 @@
 - 新增 `CombatSystem`，统一管理敌军最近目标选择、近战攻击框、命中检测、玩家防御，以及玩家、敌军和影子之间的近战伤害结算。
 - 新增 `PlayerController` 和设备无关的 `PlayerInputState`，统一检测玩家输入；当前接入键盘，并提供多设备状态合并接口，为后续手柄等输入设备预留扩展位置。
 - 新增 `PlatformSystem`，管理单向平台的绘制、顶部落地和走出边缘后的下落；角色可以从平台下方跳过并从上方落在平台上。
-- `PlayerShadow` 自己保存并执行影子技能；当前默认启用技能 1，测试阶段可按数字键 `1` 立即切换场上影子，技能 1 会同步玩家的移动、跳跃、近战、远程、防御和闪避输入。
+- `PlayerShadow` 自己保存影子技能状态；当前默认启用技能 1，测试阶段可按数字键 `1` 立即切换场上影子，`PlayerActionSystem` 会让技能 1 同步玩家的移动、跳跃、近战、远程、防御和闪避动作。
 - 新增影子技能 2：场上存在影子时按数字键 `2`，玩家与影子立即交换位置、竖直速度和落地状态，随后自动切回技能 1；技能冷却 `10 秒`，影子背向显示与闪避一致的绿色竖直冷却条。
 - 敌军新增等级与按兵种读取的经验奖励；当前近战兵和远程兵均可在构造时指定等级，击杀经验统一使用 `f(x) = 5x`，其中 `x` 为敌军等级。
 - 新增 `Scene`，集中管理平台、玩家输入、更新与 raylib 绘制流程。

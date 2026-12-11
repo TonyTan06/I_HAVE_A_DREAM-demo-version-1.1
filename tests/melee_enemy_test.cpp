@@ -1,69 +1,47 @@
-#include "melee_enemy.h"
-#include "player.h"
+#include "entities/enemies/melee_enemy.h"
+
+#include "entities/player.h"
+#include "systems/combat_system.h"
 
 #include <gtest/gtest.h>
 
-TEST(MeleeEnemyTest, CopiesPlayerCombatStatsAndFacesLeft) {
-    Player player("Player");
-    MeleeEnemy enemy(player);
-
-    EXPECT_FLOAT_EQ(enemy.getHealth(), player.getHealth());
-    EXPECT_FLOAT_EQ(enemy.getMaxHealth(), player.getMaxHealth());
-    EXPECT_FLOAT_EQ(enemy.getAttackDamage(), player.getAttackDamage());
-    EXPECT_FLOAT_EQ(enemy.getAttacksPerSecond(), 2.0F);
-    EXPECT_FLOAT_EQ(enemy.getDetectionRange(), 150.0F);
-    EXPECT_FALSE(enemy.isFacingRight());
+TEST(MeleeEnemyTest, IsAMeleeOnlyEnemyFacingRight) {
+    MeleeEnemy enemy;
     EXPECT_EQ(enemy.getFaction(), Faction::Enemy);
-}
-
-TEST(MeleeEnemyTest, FacesTowardTargetsOnEitherSide) {
-    Player player("Player");
-    MeleeEnemy enemy(player);
-    Player target("Target");
-    enemy.setPosition(300.0F, 0.0F);
-
-    target.setPosition(400.0F, 0.0F);
-    enemy.faceToward(target);
+    EXPECT_EQ(enemy.getHealth(), 3);
     EXPECT_TRUE(enemy.isFacingRight());
-
-    target.setPosition(200.0F, 0.0F);
-    enemy.faceToward(target);
-    EXPECT_FALSE(enemy.isFacingRight());
+    EXPECT_FLOAT_EQ(enemy.getMeleeAttackInterval(), 0.1F);
+    EXPECT_GT(enemy.getMeleeAttackRange(), 0.0F);
+    EXPECT_FLOAT_EQ(enemy.getRangedAttackRange(), 0.0F);
 }
 
-TEST(MeleeEnemyTest, UsesItsLevelToCalculateExperienceReward) {
+TEST(MeleeEnemyTest, SwingsEveryIntervalEvenWhenPlayerIsFarAway) {
+    MeleeEnemy enemy;
+    enemy.setPosition(20.0F, 0.0F);
     Player player("Player");
-    MeleeEnemy enemy(player, 2);
+    player.setPosition(1000.0F, 0.0F);
+    const CombatSystem combat;
 
-    EXPECT_EQ(enemy.getLevel(), 2);
-    EXPECT_EQ(enemy.getExperienceReward(), 10);
+    EXPECT_TRUE(combat.enemyMeleeAttack(enemy, player, 360.0F).attackPerformed);
+    EXPECT_FALSE(combat.enemyMeleeAttack(enemy, player, 360.0F).attackPerformed);
+    enemy.update(MeleeEnemy::ATTACK_INTERVAL, 980.0F);
+    EXPECT_TRUE(combat.enemyMeleeAttack(enemy, player, 360.0F).attackPerformed);
+    EXPECT_TRUE(player.isAlive());
 }
 
-TEST(MeleeEnemyTest, DoesNotDamageAnEnemyFactionTarget) {
+TEST(MeleeEnemyTest, StopsAttackingDuringHurtStagger) {
+    MeleeEnemy enemy; // 3 滴血
     Player player("Player");
-    MeleeEnemy attacker(player);
-    MeleeEnemy ally(player);
+    player.setPosition(1000.0F, 0.0F);
+    const CombatSystem combat;
 
-    attacker.update(0.5F);
+    enemy.takeDamage();
+    ASSERT_EQ(enemy.getActionState(), ActionState::Hurt);
+    // 硬直 0.3 秒内，就算攻击冷却已经好了也不会出手。
+    enemy.update(0.2F, 980.0F);
+    EXPECT_FALSE(combat.enemyMeleeAttack(enemy, player, 360.0F).attackPerformed);
 
-    EXPECT_FALSE(attacker.attack(ally));
-    EXPECT_FLOAT_EQ(ally.getHealth(), ally.getMaxHealth());
-}
-
-TEST(MeleeEnemyTest, RespawnsAtDeathPositionAfterFiveSeconds) {
-    Player player("Player");
-    MeleeEnemy enemy(player);
-    enemy.setPosition(200.0F, 0.0F);
-    enemy.takeDamage(enemy.getMaxHealth());
-
-    enemy.update(4.0F);
-    EXPECT_FALSE(enemy.isAlive());
-    EXPECT_TRUE(enemy.isRespawning());
-    EXPECT_FLOAT_EQ(enemy.getRespawnProgress(), 0.8F);
-
-    enemy.update(1.0F);
-    EXPECT_TRUE(enemy.isAlive());
-    EXPECT_FALSE(enemy.isRespawning());
-    EXPECT_FLOAT_EQ(enemy.getHealth(), enemy.getMaxHealth());
-    EXPECT_FLOAT_EQ(enemy.getX(), 200.0F);
+    enemy.update(0.1F, 980.0F);
+    EXPECT_EQ(enemy.getActionState(), ActionState::None);
+    EXPECT_TRUE(combat.enemyMeleeAttack(enemy, player, 360.0F).attackPerformed);
 }

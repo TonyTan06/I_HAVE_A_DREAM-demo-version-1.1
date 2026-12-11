@@ -1,50 +1,30 @@
-#include "player.h"
-#include "ranged_enemy.h"
+#include "entities/enemies/ranged_enemy.h"
+
+#include "entities/player.h"
+#include "systems/combat_system.h"
 
 #include <gtest/gtest.h>
 
-TEST(RangedEnemyTest, CopiesPlayerCombatStatsAndFacesLeft) {
-    Player player("Player");
-    RangedEnemy enemy(player);
-
-    EXPECT_FLOAT_EQ(enemy.getHealth(), player.getHealth());
-    EXPECT_FLOAT_EQ(enemy.getMaxHealth(), player.getMaxHealth());
-    EXPECT_FLOAT_EQ(enemy.getAttackDamage(), player.getAttackDamage());
-    EXPECT_FLOAT_EQ(enemy.getAttacksPerSecond(), 1.25F);
-    EXPECT_FLOAT_EQ(enemy.getDetectionRange(), 300.0F);
-    EXPECT_FALSE(enemy.isFacingRight());
+TEST(RangedEnemyTest, IsARangedOnlyEnemyFacingLeft) {
+    RangedEnemy enemy;
     EXPECT_EQ(enemy.getFaction(), Faction::Enemy);
-}
-
-TEST(RangedEnemyTest, UsesItsLevelToCalculateExperienceReward) {
-    Player player("Player");
-    RangedEnemy enemy(player, 4);
-
-    EXPECT_EQ(enemy.getLevel(), 4);
-    EXPECT_EQ(enemy.getExperienceReward(), 20);
-}
-
-TEST(RangedEnemyTest, UsesItsConfiguredAttackCooldown) {
-    Player player("Player");
-    RangedEnemy enemy(player);
-
-    enemy.update(0.8F);
-
-    EXPECT_TRUE(enemy.tryAttack());
-    EXPECT_FALSE(enemy.tryAttack());
-}
-
-TEST(RangedEnemyTest, FacesTowardTargetsOnEitherSide) {
-    Player player("Player");
-    RangedEnemy enemy(player);
-    Player target("Target");
-    enemy.setPosition(300.0F, 0.0F);
-
-    target.setPosition(400.0F, 0.0F);
-    enemy.faceToward(target);
-    EXPECT_TRUE(enemy.isFacingRight());
-
-    target.setPosition(200.0F, 0.0F);
-    enemy.faceToward(target);
+    EXPECT_EQ(enemy.getHealth(), 3);
     EXPECT_FALSE(enemy.isFacingRight());
+    EXPECT_FLOAT_EQ(enemy.getRangedAttackInterval(), 2.0F);
+    EXPECT_FLOAT_EQ(enemy.getRangedAttackRange(), 250.0F);
+    EXPECT_FLOAT_EQ(enemy.getMeleeAttackRange(), 0.0F);
+}
+
+TEST(RangedEnemyTest, FiresEveryTwoSecondsAcrossTheWholeScene) {
+    RangedEnemy enemy;
+    enemy.setPosition(1132.0F, 0.0F);
+    Player player("Player"); // 默认在 x = 140
+    const CombatSystem combat;
+
+    EXPECT_TRUE(combat.tryEnemyRangedAttack(enemy, player).projectileRequested);
+    EXPECT_FALSE(combat.tryEnemyRangedAttack(enemy, player).projectileRequested);
+    enemy.update(1.0F, 980.0F);
+    EXPECT_FALSE(combat.tryEnemyRangedAttack(enemy, player).projectileRequested);
+    enemy.update(1.0F, 980.0F);
+    EXPECT_TRUE(combat.tryEnemyRangedAttack(enemy, player).projectileRequested);
 }
