@@ -1,5 +1,7 @@
 #pragma once
 
+class UiText;
+
 enum class SceneSaveResult {
     Success,
     Failed,
@@ -14,7 +16,8 @@ public:
     // 需要 GPU/窗口上下文的资源在 GameEngine 创建窗口后加载。
     virtual bool load() = 0;
     virtual void update(float deltaTime) = 0;
-    virtual void draw() const = 0;
+    // UI 文字（HUD 等）通过 text 按语言 key 绘制。
+    virtual void draw(const UiText& text) const = 0;
     // 支持存档的场景覆写此函数；默认明确返回“不支持”。
     virtual SceneSaveResult save() const {
         return SceneSaveResult::Unsupported;

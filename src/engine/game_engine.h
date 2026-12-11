@@ -7,6 +7,13 @@
 #include "engine/pause_menu.h"
 #include "engine/settings_menu.h"
 #include "engine/ui_page_stack.h"
+#include "localization/localization.h"
+#include "rendering/ui_text.h"
+#include "systems/settings_store.h"
+
+#include <filesystem>
+#include <string>
+#include <vector>
 
 #include <memory>
 
@@ -32,6 +39,8 @@ public:
     // 当前显示的页面；外部只能查询和订阅页面变化。
     UIPage getCurrentPage() const;
     const UIPageStack& getPageStack() const;
+    // 当前语言（lang/<code>.json 的 code），供外部查询。
+    const Localization& getLocalization() const;
 
     // 本帧是否推进场景：只有在游戏中、没有任何暂停来源、也没有打开页面时才更新。
     static bool shouldUpdateScene(
@@ -46,10 +55,20 @@ private:
     MainMenu mainMenu_;
     SettingsMenu settingsMenu_;
     DefeatMenu defeatMenu_;
+    Localization localization_;
+    UiText uiText_; // 引用 localization_，必须声明在它后面
+    std::filesystem::path languageDirectory_;
+    std::vector<LanguageInfo> languages_;
+    GameSettings settings_;
     bool windowInitialized_;
     bool running_;
 
     bool initializeWindow();
+    // 读取 settings.json 和 lang/ 里的语言文件，并按所有语言用到的字生成字体。
+    void loadLanguageResources();
+    // 设置页"语言"：切换到下一种语言并写入 settings.json。
+    void switchToNextLanguage();
+    std::string getCurrentLanguageName() const;
     void openMainMenu();
     void openPauseMenu();
     void openSettings();

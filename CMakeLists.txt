@@ -64,6 +64,38 @@ else()
 endif()
 
 # ============================================================
+# nlohmann/json dependency（读取 lang/*.json 和 settings.json）
+# ============================================================
+# Priority:
+# 1. Use local third_party/nlohmann_json if it exists
+# 2. Otherwise download the release archive using FetchContent
+# ============================================================
+
+set(LOCAL_JSON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/nlohmann_json")
+
+set(JSON_BuildTests OFF CACHE INTERNAL "")
+
+if(EXISTS "${LOCAL_JSON_DIR}/CMakeLists.txt")
+    message(STATUS "Using local nlohmann/json from third_party/nlohmann_json")
+
+    add_subdirectory(
+        "${LOCAL_JSON_DIR}"
+        "${CMAKE_BINARY_DIR}/third_party/nlohmann_json"
+        EXCLUDE_FROM_ALL
+    )
+else()
+    message(STATUS "Local nlohmann/json not found. Fetching nlohmann/json from GitHub.")
+
+    FetchContent_Declare(
+        nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
+
+    FetchContent_MakeAvailable(nlohmann_json)
+endif()
+
+# ============================================================
 # Game domain library
 # ============================================================
 
@@ -77,21 +109,24 @@ set(GAME_DOMAIN_SOURCES
     src/entities/player.cpp
     src/entities/player_shadow.cpp
     src/input/player_controller.cpp
+    src/localization/localization.cpp
     src/rendering/character_renderer.cpp
     src/rendering/hud_renderer.cpp
     src/rendering/player_sprite_renderer.cpp
+    src/rendering/ui_text.cpp
     src/systems/combat_system.cpp
     src/systems/platform_system.cpp
     src/systems/player_action_system.cpp
     src/systems/projectile_system.cpp
     src/systems/save_game_store.cpp
+    src/systems/settings_store.cpp
     src/systems/shadow_manager.cpp
     src/world/game_world.cpp
 )
 
 add_library(game_domain ${GAME_DOMAIN_SOURCES})
 
-target_link_libraries(game_domain PUBLIC raylib)
+target_link_libraries(game_domain PUBLIC raylib nlohmann_json::nlohmann_json)
 
 target_include_directories(game_domain PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -143,11 +178,14 @@ target_link_libraries(I_HAVE_A_DREAM PRIVATE
     game_app
 )
 
-# 将资源复制到可执行文件旁边，使从 build/ 目录直接运行时也能找到素材。
+# 将资源和语言文件复制到可执行文件旁边，使从 build/ 目录直接运行时也能找到素材。
 add_custom_command(TARGET I_HAVE_A_DREAM POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/assets"
         "$<TARGET_FILE_DIR:I_HAVE_A_DREAM>/assets"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_CURRENT_SOURCE_DIR}/lang"
+        "$<TARGET_FILE_DIR:I_HAVE_A_DREAM>/lang"
 )
 
 # ============================================================
@@ -233,6 +271,11 @@ if(ENABLE_TESTS)
     )
 
     enable_project_warnings(game_tests)
+
+    # 测试直接读源码里的 lang/，检查各语言文件的 key 是否一致。
+    target_compile_definitions(game_tests PRIVATE
+        I_HAVE_A_DREAM_LANG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lang"
+    )
 
     include(GoogleTest)
     gtest_discover_tests(game_tests)

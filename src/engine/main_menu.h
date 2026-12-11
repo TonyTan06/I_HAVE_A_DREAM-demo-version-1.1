@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/pause_menu.h"
+#include "rendering/ui_text.h"
 #include "raylib.h"
 
 #include <string>
@@ -33,11 +34,12 @@ public:
     MainMenuAction updateFromDevices(float deltaTime);
     MainMenuAction handleInput(
         const PauseMenuInput& input, float deltaTime = 0.0F);
-    void draw() const;
+    // 文字通过 UiText 按语言 key 取得，见 lang/*.json。
+    void draw(const UiText& text) const;
 
     int getSelectedOptionIndex() const;
     bool hasBackgroundImage() const;
-    // 当前仍在显示的提示文字；没有提示时为空。
+    // 当前仍在显示的提示（语言 key）；没有提示时为空。
     std::string getVisibleFeedback() const;
 
     static constexpr int MAIN_OPTION_COUNT = 4;
@@ -47,7 +49,7 @@ public:
 
 private:
     int selectedOptionIndex_;
-    std::string feedbackMessage_;
+    std::string feedbackMessage_; // 语言 key
     float feedbackRemainingTime_;
     float previousMouseX_;
     float previousMouseY_;
@@ -56,5 +58,5 @@ private:
     bool backgroundLoaded_;
 
     MainMenuAction activateSelectedOption();
-    void drawBackground() const;
+    void drawBackground(const UiText& text) const;
 };

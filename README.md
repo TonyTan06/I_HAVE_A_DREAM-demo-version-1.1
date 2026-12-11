@@ -21,7 +21,8 @@ main
 - `entities/`：玩家、敌人、影子和物品等实体状态。
 - `systems/`：玩家动作、战斗、平台、弹道和影子生命周期规则。
 - `input/`：把键盘、手柄等设备输入转换成统一操作状态，不直接控制实体。
-- `rendering/`：角色素材、角色表现和 HUD 绘制。
+- `rendering/`：角色素材、角色表现、HUD 绘制和 UI 文字（`UiText`）。
+- `localization/`：读取 `lang/` 里的语言文件，把语言 key 换成文字。
 
 玩家控制遵循单向依赖：
 
@@ -79,11 +80,11 @@ main
 
 - `SELECT LEVEL`（选择关卡）：可以点击，目前只显示 `LEVEL SELECT - COMING SOON` 提示，没有后续内容。
 - `TRAINING`（训练）：加载并进入当前的测试场景。
-- `SETTINGS`（设置）：打开和暂停菜单共用的设置页，只有 `FULLSCREEN: ON/OFF` 切换全屏和 `BACK` 返回；`Esc` 也能返回。
+- `SETTINGS`（设置）：打开和暂停菜单共用的设置页：`FULLSCREEN` 切换全屏，`LANGUAGE` 切换语言，`BACK` 返回；`Esc` 也能返回。
 - `QUIT GAME`（退出游戏）：直接退出。
 
 可用 `W/S` 或方向键选择、`Enter`/`Space` 确认，也可以用鼠标悬停和点击。主页面按 `Esc` 不会退出或暂停。
-按钮和背景都是占位符：把图片放到 `assets/main_menu_background.png`（工作目录或可执行文件旁）就会替换占位背景，按钮目前是纯色圆角矩形。界面文字暂时用英文，因为默认字体不含中文。
+按钮和背景都是占位符：把图片放到 `assets/main_menu_background.png`（工作目录或可执行文件旁）就会替换占位背景，按钮目前是纯色圆角矩形。
 
 ## 暂停菜单与存档
 
@@ -97,7 +98,7 @@ main
 
 所有页面（主页面、暂停菜单、设置、死亡页面）由 `GameEngine` 的页面栈 `UIPageStack`（`engine/ui_page_stack.h`）管理，详见 `engine/state.md` 的 UIPage 一节。
 
-菜单支持 `W/S`、上下方向键、Enter、空格和鼠标。由于项目目前还没有中文字库，界面标签暂用英文，避免中文显示成方框。
+菜单支持 `W/S`、上下方向键、Enter、空格和鼠标。
 
 当前存档格式版本为 `1`，保存场景 ID 及玩家位置、生命、等级、经验、金币和朝向。敌人复活计时、影子、弹道和技能短冷却属于瞬时战斗状态，不写入存档；读取存档入口将在后续主菜单中接入。
 
@@ -106,6 +107,21 @@ main
 - macOS：`~/Library/Application Support/I_HAVE_A_DREAM/savegame.sav`
 - Windows：`%APPDATA%\I_HAVE_A_DREAM\savegame.sav`
 - Linux：`$XDG_DATA_HOME/I_HAVE_A_DREAM/savegame.sav`；未设置时使用 `~/.local/share/I_HAVE_A_DREAM/savegame.sav`
+
+## 语言与字体
+
+界面上的文字都不写在代码里，代码只写语言 key，文字放在 `lang/` 文件夹：
+
+- `lang/en.json`（英文）、`lang/zh.json`（中文）。按页面分组，例如 `"pause": {"resume": "继续游戏"}` 对应 key `pause.resume`。
+- 代码里用 `UiText` 取文字和绘制：`text.drawCentered(text.text("pause.title"), y, 32, RAYWHITE)`。不要直接用 `DrawText` 画界面文字。
+- 找不到的 key 先用英文，英文也没有就直接显示 key，漏翻译一眼就能看出来。
+- 新增文字：在每个语言文件里加同一个 key。测试会检查所有语言文件的 key 和 `en.json` 一致。
+- 新增语言：在 `lang/` 里放一个新的 `<code>.json`，写好 `"language": {"name": "..."}`，设置页的语言选项会自动包含它。
+- 修改了 `lang/` 里的文件后重新构建一次，才会复制到 `build-arm64/lang/`；字体只包含启动时语言文件里出现过的字，加了新字要重启游戏。
+
+玩家选的语言保存在 `settings.json`，和存档在同一个目录（macOS 为 `~/Library/Application Support/I_HAVE_A_DREAM/settings.json`）。第一次启动使用 `engine/game_config.h` 里的 `DEFAULT_LANGUAGE`（目前是 `zh`）。
+
+字体是 Fusion Pixel 12px 简体中文版（`assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf`，SIL OFL 1.1 许可，许可证在 `assets/fonts/OFL.txt`）。像素字体只有在 12 的整数倍时才清晰，所以 `UiText` 会把字号对齐到 12、24、36、48……
 
 # 背景：
 背景是中式朋克和赛博朋克的世界观下，人们考道兵作战。道兵是一群有科技支持的统一同质化的军队，使用符咒，铜钱和唐刀为武器，可以使用出一些类似于修仙里的能力，比如符文定神，开立场，回血，铜钱远程攻击，埋伏陷阱，唐刀劈砍格挡。

@@ -2,10 +2,10 @@
 
 #include <gtest/gtest.h>
 
-TEST(SettingsMenuTest, OnlyHasFullscreenAndBack) {
+TEST(SettingsMenuTest, HasFullscreenLanguageAndBack) {
     SettingsMenu menu;
     menu.open();
-    EXPECT_EQ(SettingsMenu::OPTION_COUNT, 2);
+    EXPECT_EQ(SettingsMenu::OPTION_COUNT, 3);
     EXPECT_EQ(menu.getSelectedOptionIndex(), 0);
 
     PauseMenuInput input;
@@ -13,6 +13,9 @@ TEST(SettingsMenuTest, OnlyHasFullscreenAndBack) {
     EXPECT_EQ(menu.handleInput(input), SettingsMenuAction::ToggleFullscreen);
 
     input.activatedOption = 1;
+    EXPECT_EQ(menu.handleInput(input), SettingsMenuAction::NextLanguage);
+
+    input.activatedOption = 2;
     EXPECT_EQ(menu.handleInput(input), SettingsMenuAction::Back);
 }
 
@@ -28,7 +31,7 @@ TEST(SettingsMenuTest, KeyboardSelectionWrapsAndConfirmActivates) {
     PauseMenuInput input;
     input.previousPressed = true;
     EXPECT_EQ(menu.handleInput(input), SettingsMenuAction::None);
-    EXPECT_EQ(menu.getSelectedOptionIndex(), 1);
+    EXPECT_EQ(menu.getSelectedOptionIndex(), 2);
 
     input = PauseMenuInput{};
     input.confirmPressed = true;

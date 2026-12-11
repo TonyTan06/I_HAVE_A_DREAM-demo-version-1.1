@@ -1,0 +1,47 @@
+{
+    "language": {
+        "name": "English"
+    },
+    "game": {
+        "title": "I Have A Dream"
+    },
+    "common": {
+        "label_separator": ": ",
+        "on": "ON",
+        "off": "OFF",
+        "back": "BACK",
+        "settings": "SETTINGS",
+        "save_and_quit": "SAVE & QUIT",
+        "save_failed": "SAVE FAILED - GAME NOT CLOSED"
+    },
+    "main_menu": {
+        "select_level": "SELECT LEVEL",
+        "training": "TRAINING",
+        "quit": "QUIT GAME",
+        "level_select_coming_soon": "LEVEL SELECT - COMING SOON",
+        "background_placeholder": "BACKGROUND PLACEHOLDER",
+        "hint": "W/S or arrows: navigate    Enter / mouse: select"
+    },
+    "settings": {
+        "title": "SETTINGS",
+        "fullscreen": "FULLSCREEN",
+        "language": "LANGUAGE",
+        "hint": "W/S or arrows: navigate    Enter / mouse: select    Esc: back"
+    },
+    "pause": {
+        "title": "PAUSED",
+        "resume": "RESUME",
+        "save": "SAVE",
+        "main_menu": "MAIN MENU",
+        "game_saved": "GAME SAVED",
+        "hint": "W/S or arrows: navigate    Enter / mouse: select    Esc: resume"
+    },
+    "defeat": {
+        "title": "YOU DIED",
+        "continue": "CONTINUE",
+        "hint": "W/S or arrows: navigate    Enter: select"
+    },
+    "hud": {
+        "controls": "A/D or arrow keys: move    Space: jump    J: melee    K: ranged    U: defend    L: dodge       Esc: pause"
+    }
+}

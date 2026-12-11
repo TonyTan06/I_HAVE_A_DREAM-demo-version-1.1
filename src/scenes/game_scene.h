@@ -25,7 +25,7 @@ public:
     bool isDefeated() const override;
     void update(float deltaTime) override;
     void updateWithInput(const PlayerInputState& input, float deltaTime);
-    void draw() const override;
+    void draw(const UiText& text) const override;
     SceneSaveResult save() const override;
 
     LevelState getLevelState() const;

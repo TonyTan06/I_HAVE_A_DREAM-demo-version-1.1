@@ -15,12 +15,13 @@ constexpr float BUTTON_HEIGHT = 42.0F;
 constexpr float BUTTON_GAP = 10.0F;
 constexpr float FEEDBACK_LIFETIME = 2.5F;
 
-const std::array<const char*, PauseMenu::OPTION_COUNT> OPTION_LABELS{
-    "RESUME",
-    "SETTINGS",
-    "SAVE",
-    "MAIN MENU",
-    "SAVE & QUIT"};
+// 按钮文字的语言 key，实际文字在 lang/*.json。
+const std::array<const char*, PauseMenu::OPTION_COUNT> OPTION_KEYS{
+    "pause.resume",
+    "common.settings",
+    "pause.save",
+    "pause.main_menu",
+    "common.save_and_quit"};
 
 Rectangle getPanelRectangle() {
     return Rectangle{
@@ -52,17 +53,6 @@ int hitTestOption(float mouseX, float mouseY) {
         }
     }
     return -1;
-}
-
-void drawCenteredText(
-    const std::string& text, int y, int fontSize, Color color) {
-    const int textWidth = MeasureText(text.c_str(), fontSize);
-    DrawText(
-        text.c_str(),
-        (GetScreenWidth() - textWidth) / 2,
-        y,
-        fontSize,
-        color);
 }
 
 } // namespace
@@ -142,7 +132,7 @@ PauseMenuAction PauseMenu::handleInput(
     return PauseMenuAction::None;
 }
 
-void PauseMenu::draw() const {
+void PauseMenu::draw(const UiText& text) const {
     DrawRectangle(
         0, 0, GetScreenWidth(), GetScreenHeight(),
         Color{0, 0, 0, 165});
@@ -152,8 +142,8 @@ void PauseMenu::draw() const {
     DrawRectangleRoundedLinesEx(
         panel, 0.08F, 8, 2.0F, Color{116, 198, 255, 255});
 
-    drawCenteredText(
-        "PAUSED",
+    text.drawCentered(
+        text.text("pause.title"),
         static_cast<int>(panel.y + 20.0F),
         32,
         RAYWHITE);
@@ -175,29 +165,21 @@ void PauseMenu::draw() const {
             selected ? 2.0F : 1.0F,
             selected ? SKYBLUE : Color{86, 96, 112, 255});
 
-        const char* label =
-            OPTION_LABELS[static_cast<std::size_t>(optionIndex)];
-        const int labelWidth = MeasureText(label, 22);
-        DrawText(
-            label,
-            static_cast<int>(
-                optionRectangle.x +
-                (optionRectangle.width - labelWidth) / 2.0F),
-            static_cast<int>(optionRectangle.y + 10.0F),
-            22,
-            selected ? WHITE : LIGHTGRAY);
+        text.drawInRectangle(
+            text.text(OPTION_KEYS[static_cast<std::size_t>(optionIndex)]),
+            optionRectangle, 22, selected ? WHITE : LIGHTGRAY);
     }
 
     if (feedbackRemainingTime_ > 0.0F && !feedbackMessage_.empty()) {
-        drawCenteredText(
-            feedbackMessage_,
+        text.drawCentered(
+            text.text(feedbackMessage_),
             static_cast<int>(panel.y + panel.height - 26.0F),
             18,
             feedbackIsSuccess_ ? GREEN : ORANGE);
     }
 
-    drawCenteredText(
-        "W/S or arrows: navigate    Enter / mouse: select    Esc: resume",
+    text.drawCentered(
+        text.text("pause.hint"),
         GetScreenHeight() - 30,
         16,
         LIGHTGRAY);
@@ -206,8 +188,8 @@ void PauseMenu::draw() const {
 void PauseMenu::showSaveResult(bool success) {
     feedbackIsSuccess_ = success;
     feedbackMessage_ = success
-        ? "GAME SAVED"
-        : "SAVE FAILED - GAME NOT CLOSED";
+        ? "pause.game_saved"
+        : "common.save_failed";
     feedbackRemainingTime_ = FEEDBACK_LIFETIME;
 }
 

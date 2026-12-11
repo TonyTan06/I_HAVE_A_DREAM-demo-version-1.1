@@ -31,7 +31,7 @@
    - 继续：暂时调用 `Scene::restartLevel()` 回出生点重开本关（Defeat → Preparing → InProgress）。
    - 保存并退出：与暂停菜单的 SAVE & QUIT 相同。
 4. 主菜单（`engine/main_menu.*`）
-   - 启动后 AppState 进入 MainMenu。SELECT LEVEL（占位，提示 coming soon）、TRAINING（MainMenu → Loading → InGame，进入测试场景）、OPTIONS（目前只有全屏）、QUIT。
+   - 启动后 AppState 进入 MainMenu。SELECT LEVEL（占位，提示 coming soon）、TRAINING（MainMenu → Loading → InGame，进入测试场景）、SETTINGS（全屏、语言）、QUIT。
    - 主菜单不响应暂停。
 5. UIPage（`engine/ui_page.h`、`engine/ui_page_stack.*`）
    - GameEngine 拥有一个页面栈，主菜单、暂停菜单、设置、死亡页面都由它管理；栈为空（UIPage::None）表示正在游玩。
@@ -39,7 +39,10 @@
    - 暂停跟随页面栈（`engine/page_pause_sync.h`）：栈里有暂停菜单时请求 PauseReason::PauseMenu，否则解除，不再手动 request / release。
    - 暂停菜单新增 MAIN MENU：InGame → MainMenu，入口是 `GameEngine::returnToMainMenu()`。
    - 只有游玩中且没有打开任何页面时场景才推进（死亡页面不请求暂停，但同样不推进）。
-6. 测试场景（只是测试用，不是正式关卡）：一个近战敌人、一个远程敌人，带血条、冷却显示和 5 秒回血。
+6. 语言配置（`localization/localization.*`、`rendering/ui_text.*`、`lang/*.json`）
+   - 所有页面和 HUD 的文字改为语言 key，中文、英文两个语言文件；设置页新增 LANGUAGE，切换后写入 `settings.json`。
+   - 当前语言不是状态机，只是 `GameEngine` 拥有的一个 `Localization`；切换语言不影响 AppState、暂停和页面栈。
+7. 测试场景（只是测试用，不是正式关卡）：一个近战敌人、一个远程敌人，带血条、冷却显示和 5 秒回血。
 
 ### 已有接口但还没真正用上
 
@@ -66,7 +69,8 @@
 9. 主角 Hurt：主角血量大于 1 时启用，受击硬直期间不能做任何操作。
 10. UIPage 后续：结算页面（UIPage::Results）随胜利条件一起做；以后新增页面（确认框、存档列表、按键设置等）只需在 `ui_page.h` 加枚举和叠放规则。
 11. 其他【以后】状态：GameplayMode、SkillState、ShadowState、TrapState、StatusEffect、SceneTransition、BossPhase、SaveState、Respawning，等对应功能出现时再加。
-12. 小清理：`engine/game_event.h` 的注释还在提已删除的 GameState，改为对比 AppState / LevelState。
+12. 语言切换事件：现在每帧绘制时直接查当前语言，不需要通知。以后如果有缓存文字的系统（例如对话框、提前排版的长文本），给 `Localization` 加"语言变化"监听。
+13. 小清理：`engine/game_event.h` 的注释还在提已删除的 GameState，改为对比 AppState / LevelState。
 
 ## 状态设计
 

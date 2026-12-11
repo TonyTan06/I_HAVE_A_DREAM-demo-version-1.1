@@ -11,6 +11,7 @@
 GameEngine::GameEngine(std::unique_ptr<Scene> initialScene)
     : currentScene_(std::move(initialScene)),
       appState_(AppState::Booting),
+      uiText_(localization_),
       windowInitialized_(false),
       running_(false) {
     // 暂停菜单是否打开决定 PauseReason::PauseMenu，二者不会不同步。
@@ -34,6 +35,7 @@ int GameEngine::run() {
     }
 
     // 启动后先进入主页面，玩家选择"训练"后才加载场景。
+    loadLanguageResources();
     mainMenu_.loadAssets();
     appState_.transitionTo(AppState::MainMenu);
     openMainMenu();
@@ -64,7 +66,7 @@ int GameEngine::run() {
 
         BeginDrawing();
         if (appState_.getCurrentState() == AppState::InGame) {
-            currentScene_->draw();
+            currentScene_->draw(uiText_);
         } else {
             ClearBackground(BLACK);
         }
@@ -106,6 +108,10 @@ UIPage GameEngine::getCurrentPage() const {
 
 const UIPageStack& GameEngine::getPageStack() const {
     return pages_;
+}
+
+const Localization& GameEngine::getLocalization() const {
+    return localization_;
 }
 
 bool GameEngine::shouldUpdateScene(
@@ -164,16 +170,17 @@ void GameEngine::drawPages() const {
             case UIPage::Results:
                 break;
             case UIPage::MainMenu:
-                mainMenu_.draw();
+                mainMenu_.draw(uiText_);
                 break;
             case UIPage::PauseMenu:
-                pauseMenu_.draw();
+                pauseMenu_.draw(uiText_);
                 break;
             case UIPage::Settings:
-                settingsMenu_.draw(IsWindowFullscreen());
+                settingsMenu_.draw(
+                    uiText_, IsWindowFullscreen(), getCurrentLanguageName());
                 break;
             case UIPage::Defeat:
-                defeatMenu_.draw();
+                defeatMenu_.draw(uiText_);
                 break;
         }
     }
@@ -224,6 +231,54 @@ bool GameEngine::initializeWindow() {
     return true;
 }
 
+void GameEngine::loadLanguageResources() {
+    languageDirectory_ = Localization::findLanguageDirectory();
+    languages_ = Localization::listLanguages(languageDirectory_);
+
+    GameSettings defaults;
+    defaults.language = GameConfig::DEFAULT_LANGUAGE;
+    settings_ = SettingsStore::load(
+        SettingsStore::getDefaultSettingsPath(), defaults);
+
+    if (!localization_.loadLanguage(languageDirectory_, settings_.language) &&
+        !localization_.loadLanguage(
+            languageDirectory_, Localization::FALLBACK_LANGUAGE)) {
+        // 没有任何语言文件时，界面会直接显示 key。
+        TraceLog(LOG_WARNING, "No language file found in %s",
+                 languageDirectory_.string().c_str());
+    }
+
+    if (!uiText_.loadFont(
+            Localization::collectCodepointsFromDirectory(languageDirectory_))) {
+        TraceLog(LOG_WARNING,
+                 "UI font could not be loaded; non-ASCII text will not render");
+    }
+}
+
+void GameEngine::switchToNextLanguage() {
+    const std::string nextCode = Localization::nextLanguageCode(
+        languages_, localization_.getLanguageCode());
+    if (nextCode == localization_.getLanguageCode() ||
+        !localization_.loadLanguage(languageDirectory_, nextCode)) {
+        return;
+    }
+
+    settings_.language = nextCode;
+    if (!SettingsStore::save(
+            SettingsStore::getDefaultSettingsPath(), settings_)) {
+        TraceLog(LOG_WARNING, "Could not save settings.json");
+    }
+}
+
+std::string GameEngine::getCurrentLanguageName() const {
+    for (const LanguageInfo& language : languages_) {
+        if (language.code == localization_.getLanguageCode()) {
+            return language.name;
+        }
+    }
+    return localization_.text("language.name");
+}
+
 void GameEngine::handlePauseMenuAction(PauseMenuAction action) {
     switch (action) {
         case PauseMenuAction::None:
@@ -256,6 +311,9 @@ void GameEngine::handleSettingsMenuAction(SettingsMenuAction action) {
             return;
         case SettingsMenuAction::ToggleFullscreen:
             ToggleFullscreen();
+            return;
+        case SettingsMenuAction::NextLanguage:
+            switchToNextLanguage();
             return;
         case SettingsMenuAction::Back:
             // 回到打开设置之前的页面（主菜单或暂停菜单）。
@@ -299,8 +357,9 @@ void GameEngine::shutdown() {
     running_ = false;
     if (!windowInitialized_) return;
 
-    // 背景纹理属于窗口的 GL 上下文，必须先释放。
+    // 背景纹理和字体属于窗口的 GL 上下文，必须先释放。
     mainMenu_.unloadAssets();
+    uiText_.unloadFont();
     CloseWindow();
     windowInitialized_ = false;
 }

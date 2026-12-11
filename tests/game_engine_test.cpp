@@ -18,7 +18,7 @@ public:
         (void)deltaTime;
     }
 
-    void draw() const override {
+    void draw(const UiText&) const override {
     }
 };
 

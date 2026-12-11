@@ -1,8 +1,10 @@
 #include "rendering/hud_renderer.h"
 
 #include "raylib.h"
+#include "rendering/ui_text.h"
 
-void HudRenderer::draw(const DamageTextView& damageText) const {
+void HudRenderer::draw(
+    const DamageTextView& damageText, const UiText& text) const {
     if (damageText.visible) {
         DrawText(
             TextFormat("%.0f", damageText.damage),
@@ -12,11 +14,5 @@ void HudRenderer::draw(const DamageTextView& damageText) const {
             YELLOW);
     }
 
-    DrawText(
-        "A/D or arrow keys: move    Space: jump    J: melee    K: ranged    "
-        "U: defend    L: dodge       Esc: pause",
-        20,
-        20,
-        20,
-        RAYWHITE);
+    text.draw(text.text("hud.controls"), 20, 20, 20, RAYWHITE);
 }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "rendering/ui_text.h"
+
 #include <string>
 
 enum class PauseMenuAction {
@@ -31,7 +33,7 @@ public:
     PauseMenuAction updateFromDevices(float deltaTime);
     PauseMenuAction handleInput(
         const PauseMenuInput& input, float deltaTime = 0.0F);
-    void draw() const;
+    void draw(const UiText& text) const;
     void showSaveResult(bool success);
 
     int getSelectedOptionIndex() const;
@@ -39,7 +41,7 @@ public:
 
 private:
     int selectedOptionIndex_;
-    std::string feedbackMessage_;
+    std::string feedbackMessage_; // 语言 key
     float feedbackRemainingTime_;
     bool feedbackIsSuccess_;
     float previousMouseX_;

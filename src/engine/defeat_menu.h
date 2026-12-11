@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/pause_menu.h"
+#include "rendering/ui_text.h"
 
 #include <string>
 
@@ -20,7 +21,7 @@ public:
     DefeatMenuAction updateFromDevices(float deltaTime);
     DefeatMenuAction handleInput(
         const PauseMenuInput& input, float deltaTime = 0.0F);
-    void draw() const;
+    void draw(const UiText& text) const;
     void showSaveFailed();
 
     int getSelectedOptionIndex() const;
@@ -28,7 +29,7 @@ public:
 
 private:
     int selectedOptionIndex_;
-    std::string feedbackMessage_;
+    std::string feedbackMessage_; // 语言 key
     float feedbackRemainingTime_;
     float previousMouseX_;
     float previousMouseY_;

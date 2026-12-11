@@ -122,7 +122,7 @@ void GameScene::handleFrameResult(const GameWorldFrameResult& result) {
     }
 }
 
-void GameScene::draw() const {
+void GameScene::draw(const UiText& text) const {
     ClearBackground(Color{24, 28, 38, 255});
 
     const Rectangle& ground = gameWorld_.getGroundPlatform();
@@ -154,7 +154,7 @@ void GameScene::draw() const {
     gameWorld_.getProjectileSystem().draw();
     hudRenderer_.draw(DamageTextView{
         damageTextElapsedTime_ > 0.0F,
-        displayedDamage_, damageTextX_, damageTextY_});
+        displayedDamage_, damageTextX_, damageTextY_}, text);
 }
 
 SceneSaveResult GameScene::save() const {

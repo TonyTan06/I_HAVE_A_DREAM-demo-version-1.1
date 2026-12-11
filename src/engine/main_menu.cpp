@@ -13,12 +13,12 @@ constexpr float BUTTON_GAP = 12.0F;
 constexpr float FIRST_BUTTON_Y = 140.0F;
 constexpr float FEEDBACK_LIFETIME = 2.0F;
 
-// 项目目前没有中文字库，按钮文字先用英文，避免显示成方框。
-const std::array<const char*, MainMenu::MAIN_OPTION_COUNT> MAIN_OPTION_LABELS{
-    "SELECT LEVEL",
-    "TRAINING",
-    "SETTINGS",
-    "QUIT GAME"};
+// 按钮文字的语言 key，实际文字在 lang/*.json。
+const std::array<const char*, MainMenu::MAIN_OPTION_COUNT> MAIN_OPTION_KEYS{
+    "main_menu.select_level",
+    "main_menu.training",
+    "common.settings",
+    "main_menu.quit"};
 
 Rectangle getOptionRectangle(int optionIndex) {
     return Rectangle{
@@ -36,11 +36,6 @@ int hitTestOption(int optionCount, float mouseX, float mouseY) {
         }
     }
     return -1;
-}
-
-void drawCenteredText(const char* text, int y, int fontSize, Color color) {
-    const int textWidth = MeasureText(text, fontSize);
-    DrawText(text, (GetScreenWidth() - textWidth) / 2, y, fontSize, color);
 }
 
 } // namespace
@@ -144,10 +139,10 @@ MainMenuAction MainMenu::handleInput(
     return MainMenuAction::None;
 }
 
-void MainMenu::draw() const {
-    drawBackground();
+void MainMenu::draw(const UiText& text) const {
+    drawBackground(text);
 
-    drawCenteredText("I Have A Dream", 48, 48, RAYWHITE);
+    text.drawCentered(text.text("game.title"), 48, 48, RAYWHITE);
 
     for (int optionIndex = 0; optionIndex < MAIN_OPTION_COUNT; ++optionIndex) {
         const bool selected = optionIndex == selectedOptionIndex_;
@@ -160,25 +155,17 @@ void MainMenu::draw() const {
             optionRectangle, 0.14F, 6, selected ? 2.0F : 1.0F,
             selected ? SKYBLUE : Color{86, 96, 112, 255});
 
-        const char* label =
-            MAIN_OPTION_LABELS[static_cast<std::size_t>(optionIndex)];
-        const int labelWidth = MeasureText(label, 22);
-        DrawText(
-            label,
-            static_cast<int>(
-                optionRectangle.x + (optionRectangle.width - labelWidth) / 2.0F),
-            static_cast<int>(optionRectangle.y + 13.0F),
-            22,
-            selected ? WHITE : LIGHTGRAY);
+        text.drawInRectangle(
+            text.text(MAIN_OPTION_KEYS[static_cast<std::size_t>(optionIndex)]),
+            optionRectangle, 22, selected ? WHITE : LIGHTGRAY);
     }
 
     if (feedbackRemainingTime_ > 0.0F && !feedbackMessage_.empty()) {
-        drawCenteredText(
-            feedbackMessage_.c_str(), GetScreenHeight() - 56, 18, ORANGE);
+        text.drawCentered(
+            text.text(feedbackMessage_), GetScreenHeight() - 56, 18, ORANGE);
     }
-    drawCenteredText(
-        "W/S or arrows: navigate    Enter / mouse: select",
-        GetScreenHeight() - 30, 16, LIGHTGRAY);
+    text.drawCentered(
+        text.text("main_menu.hint"), GetScreenHeight() - 30, 16, LIGHTGRAY);
 }
 
 int MainMenu::getSelectedOptionIndex() const {
@@ -198,7 +185,7 @@ MainMenuAction MainMenu::activateSelectedOption() {
     switch (selectedOptionIndex_) {
         case 0:
             // 关卡选择还没有内容，先给一个提示，证明按钮能点。
-            feedbackMessage_ = "LEVEL SELECT - COMING SOON";
+            feedbackMessage_ = "main_menu.level_select_coming_soon";
             feedbackRemainingTime_ = FEEDBACK_LIFETIME;
             return MainMenuAction::SelectLevel;
         case 1:
@@ -212,7 +199,7 @@ MainMenuAction MainMenu::activateSelectedOption() {
     }
 }
 
-void MainMenu::drawBackground() const {
+void MainMenu::drawBackground(const UiText& text) const {
     if (backgroundLoaded_) {
         DrawTexturePro(
             background_,
@@ -230,7 +217,8 @@ void MainMenu::drawBackground() const {
     DrawRectangleGradientV(
         0, 0, GetScreenWidth(), GetScreenHeight(),
         Color{20, 24, 40, 255}, Color{60, 30, 50, 255});
-    DrawText(
-        TextFormat("BACKGROUND PLACEHOLDER (%s)", BACKGROUND_IMAGE_PATH),
+    text.draw(
+        text.text("main_menu.background_placeholder") + " (" +
+            BACKGROUND_IMAGE_PATH + ")",
         12, 12, 14, Color{150, 150, 170, 255});
 }

@@ -41,7 +41,7 @@ TEST(MainMenuTest, KeyboardSelectionWrapsAround) {
 TEST(MainMenuTest, SelectLevelIsClickableAndShowsComingSoon) {
     MainMenu menu;
     EXPECT_EQ(menu.handleInput(activate(0)), MainMenuAction::SelectLevel);
-    EXPECT_FALSE(menu.getVisibleFeedback().empty());
+    EXPECT_EQ(menu.getVisibleFeedback(), "main_menu.level_select_coming_soon");
 
     // 提示 2 秒后消失。
     menu.handleInput(PauseMenuInput{}, 2.1F);

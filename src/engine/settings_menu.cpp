@@ -44,11 +44,6 @@ int hitTestOption(float mouseX, float mouseY) {
     return -1;
 }
 
-void drawCenteredText(const char* text, int y, int fontSize, Color color) {
-    const int textWidth = MeasureText(text, fontSize);
-    DrawText(text, (GetScreenWidth() - textWidth) / 2, y, fontSize, color);
-}
-
 } // namespace
 
 SettingsMenu::SettingsMenu()
@@ -113,7 +108,10 @@ SettingsMenuAction SettingsMenu::handleInput(
     return SettingsMenuAction::None;
 }
 
-void SettingsMenu::draw(bool isFullscreen) const {
+void SettingsMenu::draw(
+    const UiText& text, bool isFullscreen,
+    const std::string& languageName) const {
+    const std::string separator = text.text("common.label_separator");
     DrawRectangle(
         0, 0, GetScreenWidth(), GetScreenHeight(), Color{0, 0, 0, 165});
 
@@ -121,8 +119,9 @@ void SettingsMenu::draw(bool isFullscreen) const {
     DrawRectangleRounded(panel, 0.08F, 8, Color{28, 34, 46, 245});
     DrawRectangleRoundedLinesEx(
         panel, 0.08F, 8, 2.0F, Color{116, 198, 255, 255});
-    drawCenteredText(
-        "SETTINGS", static_cast<int>(panel.y + 24.0F), 32, RAYWHITE);
+    text.drawCentered(
+        text.text("settings.title"), static_cast<int>(panel.y + 24.0F), 32,
+        RAYWHITE);
 
     for (int optionIndex = 0; optionIndex < OPTION_COUNT; ++optionIndex) {
         const bool selected = optionIndex == selectedOptionIndex_;
@@ -134,24 +133,24 @@ void SettingsMenu::draw(bool isFullscreen) const {
             optionRectangle, 0.14F, 6, selected ? 2.0F : 1.0F,
             selected ? SKYBLUE : Color{86, 96, 112, 255});
 
-        const std::string label = optionIndex == 0
-            ? std::string("FULLSCREEN: ") + (isFullscreen ? "ON" : "OFF")
-            : std::string("BACK");
-        const int labelWidth = MeasureText(label.c_str(), 22);
-        DrawText(
-            label.c_str(),
-            static_cast<int>(
-                optionRectangle.x + (optionRectangle.width - labelWidth) / 2.0F),
-            static_cast<int>(optionRectangle.y + 13.0F),
-            22,
-            selected ? WHITE : LIGHTGRAY);
+        std::string label;
+        if (optionIndex == 0) {
+            label = text.text("settings.fullscreen") + separator +
+                text.text(isFullscreen ? "common.on" : "common.off");
+        } else if (optionIndex == 1) {
+            label = text.text("settings.language") + separator + languageName;
+        } else {
+            label = text.text("common.back");
+        }
+        text.drawInRectangle(
+            label, optionRectangle, 22, selected ? WHITE : LIGHTGRAY);
     }
 
     // 盖住下层页面的操作提示，避免两行提示叠在一起。
     DrawRectangle(
         0, GetScreenHeight() - 36, GetScreenWidth(), 36, Color{14, 16, 22, 255});
-    drawCenteredText(
-        "W/S or arrows: navigate    Enter / mouse: select    Esc: back",
+    text.drawCentered(
+        text.text("settings.hint"),
         GetScreenHeight() - 30, 16, LIGHTGRAY);
 }
 
@@ -160,7 +159,12 @@ int SettingsMenu::getSelectedOptionIndex() const {
 }
 
 SettingsMenuAction SettingsMenu::activateSelectedOption() const {
-    return selectedOptionIndex_ == 0
-        ? SettingsMenuAction::ToggleFullscreen
-        : SettingsMenuAction::Back;
+    switch (selectedOptionIndex_) {
+        case 0:
+            return SettingsMenuAction::ToggleFullscreen;
+        case 1:
+            return SettingsMenuAction::NextLanguage;
+        default:
+            return SettingsMenuAction::Back;
+    }
 }

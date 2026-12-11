@@ -5,6 +5,23 @@
 项目目前尚未创建正式的 Git Tag 或 GitHub Release，因此现阶段按照日期和开发阶段整理。
 较早的条目记录当时的实现；当前代码结构以最近的条目为准。
 
+## 2026-12-11：语言配置（中文 / 英文）
+
+### 新增
+
+- 语言文件夹 `lang/`：`en.json`（英文）和 `zh.json`（中文）。所有界面文字改为语言 key（例如 `pause.resume`），文字只写在语言文件里。构建时 `lang/` 和 `assets/` 一样复制到可执行文件旁边。
+- `localization/localization.h`：读取 `lang/<code>.json`，嵌套分组展平成 `分组.key`；查找顺序为当前语言 → 英文 → key 本身。
+- `rendering/ui_text.h`：所有 UI 文字的绘制入口，按 key 取文字并用像素字体 Fusion Pixel 12px（`assets/fonts/`，OFL 许可）绘制；字号对齐到 12 的整数倍保证清晰；字体只生成所有语言文件里用到的字。
+- `systems/settings_store.h`：`settings.json`（和存档同一目录）记住玩家选的语言。第一次启动的默认语言是 `GameConfig::DEFAULT_LANGUAGE`（`zh`）。
+- 设置页新增 `LANGUAGE / 语言` 选项，在 `lang/` 里的语言之间循环切换，立即生效并写入 `settings.json`。
+- 新依赖 nlohmann/json 3.12.0（FetchContent 下载，或放在 `third_party/nlohmann_json`）。
+
+### 调整
+
+- `Scene::draw()` 改为 `draw(const UiText&)`；主页面、暂停菜单、设置页、死亡页面的 `draw()` 都接收 `UiText`。
+- 主页面、暂停菜单、死亡页面的提示信息改为保存语言 key（例如 `getVisibleFeedback()` 返回 `main_menu.level_select_coming_soon`）。
+- 测试 `ProjectLanguageFilesHaveSameKeysAsEnglish` 检查每个语言文件的 key 和 `en.json` 完全一致。
+
 ## 2026-12-11：UIPage 页面状态
 
 ### 新增
