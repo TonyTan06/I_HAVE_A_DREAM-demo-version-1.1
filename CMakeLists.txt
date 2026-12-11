@@ -107,6 +107,8 @@ add_library(game_app
     src/engine/game_engine.cpp
     src/engine/pause_controller.cpp
     src/engine/pause_menu.cpp
+    src/engine/settings_menu.cpp
+    src/engine/ui_page_stack.cpp
     src/scenes/game_scene.cpp
 )
 

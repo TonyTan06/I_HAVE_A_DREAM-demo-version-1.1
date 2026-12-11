@@ -31,6 +31,7 @@ TEST(GameEngineTest, OwnsInjectedSceneBeforeRun) {
     EXPECT_FALSE(engine.isRunning());
     EXPECT_EQ(engine.getAppState(), AppState::Booting);
     EXPECT_FALSE(engine.isPaused());
+    EXPECT_EQ(engine.getCurrentPage(), UIPage::None);
 }
 
 TEST(GameEngineTest, AcceptsMissingSceneWithoutOpeningWindow) {
@@ -52,12 +53,22 @@ TEST(GameEngineTest, AcceptsMissingSceneWithoutOpeningWindow) {
         engine.getAppStateMachine().removeStateChangedListener(listenerId));
 }
 
-TEST(GameEngineTest, UpdatesSceneOnlyWhileInGameAndNotPaused) {
-    EXPECT_TRUE(GameEngine::shouldUpdateScene(AppState::InGame, false));
-    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::InGame, true));
-    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Loading, false));
-    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Booting, false));
-    EXPECT_FALSE(GameEngine::shouldUpdateScene(AppState::Exiting, false));
+TEST(GameEngineTest, UpdatesSceneOnlyWhileInGameNotPausedAndNoPageOpen) {
+    EXPECT_TRUE(GameEngine::shouldUpdateScene(
+        AppState::InGame, false, UIPage::None));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::InGame, true, UIPage::None));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::Loading, false, UIPage::None));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::Booting, false, UIPage::None));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::Exiting, false, UIPage::None));
+    // 死亡页面不请求暂停，但打开期间场景同样停止推进。
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::InGame, false, UIPage::Defeat));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::InGame, false, UIPage::Results));
 }
 
 TEST(GameEngineTest, SceneIsNotDefeatedAndCannotRestartByDefault) {

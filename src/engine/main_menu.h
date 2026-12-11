@@ -5,16 +5,11 @@
 
 #include <string>
 
-enum class MainMenuPage {
-    Main,
-    Options
-};
-
 enum class MainMenuAction {
     None,
     SelectLevel,     // 选择关卡：目前可以点击，但还没有后续内容
     StartTraining,   // 训练：进入测试场景
-    ToggleFullscreen,
+    OpenSettings,    // 设置：由 GameEngine 在页面栈上叠一层 UIPage::Settings
     Quit
 };
 
@@ -38,22 +33,19 @@ public:
     MainMenuAction updateFromDevices(float deltaTime);
     MainMenuAction handleInput(
         const PauseMenuInput& input, float deltaTime = 0.0F);
-    void draw(bool isFullscreen) const;
+    void draw() const;
 
-    MainMenuPage getPage() const;
     int getSelectedOptionIndex() const;
     bool hasBackgroundImage() const;
     // 当前仍在显示的提示文字；没有提示时为空。
     std::string getVisibleFeedback() const;
 
     static constexpr int MAIN_OPTION_COUNT = 4;
-    static constexpr int OPTIONS_OPTION_COUNT = 2;
     // 放入这张图就会替换占位背景（相对于可执行文件或工作目录）。
     static constexpr const char* BACKGROUND_IMAGE_PATH =
         "assets/main_menu_background.png";
 
 private:
-    MainMenuPage page_;
     int selectedOptionIndex_;
     std::string feedbackMessage_;
     float feedbackRemainingTime_;
@@ -63,7 +55,6 @@ private:
     Texture2D background_;
     bool backgroundLoaded_;
 
-    int getOptionCount() const;
     MainMenuAction activateSelectedOption();
     void drawBackground() const;
 };

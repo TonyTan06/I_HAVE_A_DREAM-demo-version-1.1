@@ -2,12 +2,11 @@
 
 #include <gtest/gtest.h>
 
-TEST(PauseMenuTest, OpensOnMainPageWithResumeSelected) {
+TEST(PauseMenuTest, OpensWithResumeSelected) {
     PauseMenu menu;
 
     menu.open();
 
-    EXPECT_EQ(menu.getPage(), PauseMenuPage::Main);
     EXPECT_EQ(menu.getSelectedOptionIndex(), 0);
 }
 
@@ -17,7 +16,7 @@ TEST(PauseMenuTest, WrapsKeyboardSelectionInBothDirections) {
     input.previousPressed = true;
 
     menu.handleInput(input);
-    EXPECT_EQ(menu.getSelectedOptionIndex(), 3);
+    EXPECT_EQ(menu.getSelectedOptionIndex(), PauseMenu::OPTION_COUNT - 1);
 
     input.previousPressed = false;
     input.nextPressed = true;
@@ -25,55 +24,31 @@ TEST(PauseMenuTest, WrapsKeyboardSelectionInBothDirections) {
     EXPECT_EQ(menu.getSelectedOptionIndex(), 0);
 }
 
-TEST(PauseMenuTest, ReturnsActionsForResumeSaveAndSaveAndExit) {
+TEST(PauseMenuTest, EachButtonReturnsItsAction) {
     PauseMenu menu;
     PauseMenuInput input;
     input.confirmPressed = true;
     EXPECT_EQ(menu.handleInput(input), PauseMenuAction::Resume);
 
     input.confirmPressed = false;
+    input.activatedOption = 1;
+    EXPECT_EQ(menu.handleInput(input), PauseMenuAction::OpenSettings);
+
     input.activatedOption = 2;
     EXPECT_EQ(menu.handleInput(input), PauseMenuAction::Save);
 
     input.activatedOption = 3;
+    EXPECT_EQ(menu.handleInput(input), PauseMenuAction::ReturnToMainMenu);
+
+    input.activatedOption = 4;
     EXPECT_EQ(menu.handleInput(input), PauseMenuAction::SaveAndExit);
 }
 
-TEST(PauseMenuTest, SettingsRemainInsidePausedMenuAndCanReturn) {
+TEST(PauseMenuTest, OutOfRangeClickIsIgnored) {
     PauseMenu menu;
     PauseMenuInput input;
-    input.activatedOption = 1;
-
+    input.activatedOption = PauseMenu::OPTION_COUNT;
     EXPECT_EQ(menu.handleInput(input), PauseMenuAction::None);
-    EXPECT_EQ(menu.getPage(), PauseMenuPage::Settings);
-    EXPECT_EQ(menu.getSelectedOptionIndex(), 0);
-
-    input = PauseMenuInput{};
-    input.confirmPressed = true;
-    EXPECT_EQ(
-        menu.handleInput(input), PauseMenuAction::ToggleFullscreen);
-
-    input = PauseMenuInput{};
-    input.cancelPressed = true;
-    EXPECT_EQ(menu.handleInput(input), PauseMenuAction::None);
-    EXPECT_EQ(menu.getPage(), PauseMenuPage::Main);
-    EXPECT_EQ(menu.getSelectedOptionIndex(), 1);
-}
-
-TEST(PauseMenuTest, SettingsBackOptionReturnsToMainPage) {
-    PauseMenu menu;
-    PauseMenuInput input;
-    input.activatedOption = 1;
-    menu.handleInput(input);
-
-    input.activatedOption = -1;
-    input.nextPressed = true;
-    menu.handleInput(input);
-    input.nextPressed = false;
-    input.confirmPressed = true;
-    EXPECT_EQ(menu.handleInput(input), PauseMenuAction::None);
-    EXPECT_EQ(menu.getPage(), PauseMenuPage::Main);
-    EXPECT_EQ(menu.getSelectedOptionIndex(), 1);
 }
 
 TEST(PauseMenuTest, MouseHoverSelectsAndMouseClickActivatesAnOption) {
@@ -89,7 +64,7 @@ TEST(PauseMenuTest, MouseHoverSelectsAndMouseClickActivatesAnOption) {
     EXPECT_EQ(menu.handleInput(input), PauseMenuAction::Save);
 }
 
-TEST(PauseMenuTest, EscapeFromMainPageResumesTheGame) {
+TEST(PauseMenuTest, EscapeResumesTheGame) {
     PauseMenu menu;
     PauseMenuInput input;
     input.cancelPressed = true;
