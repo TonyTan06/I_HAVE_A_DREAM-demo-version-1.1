@@ -4,9 +4,14 @@
 #include <string>
 
 // 玩家可以在设置页修改、需要在下次启动时保留的选项。
-// 以后加音量、按键等设置时往这里加字段，并在 settings_store.cpp 里读写。
+// 以后加音量、按键等设置时：
+//   1. 在这里加字段（带默认值）；
+//   2. 在 settings_store.cpp 的 SETTINGS_KEYS 加 JSON key，并在 load() / save() 各加一行；
+//   3. 在 settings_store_test.cpp 加读写测试。
+// 旧的 settings.json 缺少新字段时会自动使用默认值，不需要迁移。
 struct GameSettings {
     std::string language;
+    bool fullscreen = false;
 };
 
 // 读写 settings.json。和存档放在同一个用户数据目录：

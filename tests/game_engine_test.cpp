@@ -69,6 +69,30 @@ TEST(GameEngineTest, UpdatesSceneOnlyWhileInGameNotPausedAndNoPageOpen) {
         AppState::InGame, false, UIPage::Defeat));
     EXPECT_FALSE(GameEngine::shouldUpdateScene(
         AppState::InGame, false, UIPage::Results));
+    EXPECT_FALSE(GameEngine::shouldUpdateScene(
+        AppState::InGame, false, UIPage::Confirm));
+}
+
+TEST(GameEngineTest, OpensDefeatPageOnceEvenWithConfirmOnTop) {
+    UIPageStack pages;
+    EXPECT_FALSE(GameEngine::shouldOpenDefeatPage(
+        AppState::InGame, false, pages));
+    EXPECT_FALSE(GameEngine::shouldOpenDefeatPage(
+        AppState::MainMenu, true, pages));
+    EXPECT_TRUE(GameEngine::shouldOpenDefeatPage(
+        AppState::InGame, true, pages));
+
+    // 暂停菜单（及其确认页）打开时死亡，死亡页面替换它们。
+    ASSERT_TRUE(pages.open(UIPage::PauseMenu));
+    ASSERT_TRUE(pages.push(UIPage::Confirm));
+    EXPECT_TRUE(GameEngine::shouldOpenDefeatPage(
+        AppState::InGame, true, pages));
+
+    // 死亡页面上叠着"保存并退出"确认页时，不能再次打开死亡页面把确认页冲掉。
+    ASSERT_TRUE(pages.open(UIPage::Defeat));
+    ASSERT_TRUE(pages.push(UIPage::Confirm));
+    EXPECT_FALSE(GameEngine::shouldOpenDefeatPage(
+        AppState::InGame, true, pages));
 }
 
 TEST(GameEngineTest, SceneIsNotDefeatedAndCannotRestartByDefault) {

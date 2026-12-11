@@ -55,3 +55,34 @@ TEST(SettingsStoreTest, RejectsEmptyPathAndUsesSaveDirectory) {
         EXPECT_EQ(path.filename(), "settings.json");
     }
 }
+
+TEST(SettingsStoreTest, FullscreenDefaultsToWindowedAndRoundTrips) {
+    TemporaryDirectory directory("i_have_a_dream_settings_test_");
+    const std::filesystem::path path = directory.path() / "settings.json";
+    EXPECT_FALSE(SettingsStore::load(path, makeDefaults()).fullscreen);
+
+    GameSettings settings = makeDefaults();
+    settings.fullscreen = true;
+    ASSERT_TRUE(SettingsStore::save(path, settings));
+    const GameSettings loaded = SettingsStore::load(path, makeDefaults());
+    EXPECT_TRUE(loaded.fullscreen);
+    EXPECT_EQ(loaded.language, "zh");
+}
+
+TEST(SettingsStoreTest, OldFileWithoutFullscreenKeepsOtherFields) {
+    TemporaryDirectory directory("i_have_a_dream_settings_test_");
+    const std::filesystem::path path = directory.path() / "settings.json";
+
+    // 加入全屏之前保存的 settings.json 只有 language。
+    std::ofstream(path) << R"({"language": "en"})";
+    GameSettings loaded = SettingsStore::load(path, makeDefaults());
+    EXPECT_EQ(loaded.language, "en");
+    EXPECT_FALSE(loaded.fullscreen);
+
+    // 类型错误的字段使用默认值，不影响其他字段。
+    std::ofstream(path, std::ios::trunc)
+        << R"({"language": "en", "fullscreen": "yes"})";
+    loaded = SettingsStore::load(path, makeDefaults());
+    EXPECT_EQ(loaded.language, "en");
+    EXPECT_FALSE(loaded.fullscreen);
+}

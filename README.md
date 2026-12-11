@@ -91,12 +91,14 @@ main
 游玩中按 `Esc` 打开暂停菜单。菜单提供五个选项：
 
 - `RESUME`：继续游戏；在暂停菜单再次按 `Esc` 也可以继续。
-- `SETTINGS`：进入设置页（与主页面共用）；当前支持窗口与全屏切换，返回后回到暂停菜单。
+- `SETTINGS`：进入设置页（与主页面共用）；可切换全屏和语言，返回后回到暂停菜单。
 - `SAVE`：保存后继续停留在暂停菜单。
-- `MAIN MENU`：返回主页面（目前不存档，场景保持原样，再次进入训练会接着上次的进度）。
-- `SAVE & QUIT`：保存成功后退出；如果保存失败，会留在菜单并显示错误，不会丢弃进度后强制退出。
+- `MAIN MENU`：先弹出确认页，选 `YES` 后返回主页面（目前不存档，场景保持原样，再次进入训练会接着上次的进度）。
+- `SAVE & QUIT`：先弹出确认页，选 `YES` 后保存，成功才退出；如果保存失败，会回到菜单并显示错误，不会丢弃进度后强制退出。
 
-所有页面（主页面、暂停菜单、设置、死亡页面）由 `GameEngine` 的页面栈 `UIPageStack`（`engine/ui_page_stack.h`）管理，详见 `engine/state.md` 的 UIPage 一节。
+确认页（`engine/confirm_menu.h`）打开时默认选中 `NO`，可用 `A/D`、左右方向键或鼠标选择，`Esc` 等于 `NO`。死亡页面的 `SAVE & QUIT` 也会先确认。
+
+所有页面（主页面、暂停菜单、设置、死亡页面、确认页）由 `GameEngine` 的页面栈 `UIPageStack`（`engine/ui_page_stack.h`）管理，详见 `engine/state.md` 的 UIPage 一节。
 
 菜单支持 `W/S`、上下方向键、Enter、空格和鼠标。
 
@@ -119,7 +121,7 @@ main
 - 新增语言：在 `lang/` 里放一个新的 `<code>.json`，写好 `"language": {"name": "..."}`，设置页的语言选项会自动包含它。
 - 修改了 `lang/` 里的文件后重新构建一次，才会复制到 `build-arm64/lang/`；字体只包含启动时语言文件里出现过的字，加了新字要重启游戏。
 
-玩家选的语言保存在 `settings.json`，和存档在同一个目录（macOS 为 `~/Library/Application Support/I_HAVE_A_DREAM/settings.json`）。第一次启动使用 `engine/game_config.h` 里的 `DEFAULT_LANGUAGE`（目前是 `zh`）。
+玩家选的语言和是否全屏保存在 `settings.json`，和存档在同一个目录（macOS 为 `~/Library/Application Support/I_HAVE_A_DREAM/settings.json`），重启游戏后保持。第一次启动使用 `engine/game_config.h` 里的 `DEFAULT_LANGUAGE`（目前是 `zh`），窗口模式。删除这个文件即可恢复默认设置。
 
 字体是 Fusion Pixel 12px 简体中文版（`assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf`，SIL OFL 1.1 许可，许可证在 `assets/fonts/OFL.txt`）。像素字体只有在 12 的整数倍时才清晰，所以 `UiText` 会把字号对齐到 12、24、36、48……
 

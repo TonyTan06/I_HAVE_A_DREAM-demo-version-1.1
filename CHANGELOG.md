@@ -5,6 +5,25 @@
 项目目前尚未创建正式的 Git Tag 或 GitHub Release，因此现阶段按照日期和开发阶段整理。
 较早的条目记录当时的实现；当前代码结构以最近的条目为准。
 
+## 2026-12-11：确认页、记住全屏、注释清理
+
+### 新增
+
+- 通用确认页 `UIPage::Confirm`（`engine/confirm_menu.h`）：`是 / 否` 两个按钮左右并排，打开时默认选中 `否`，`Esc` 等于 `否`。只能叠在暂停菜单或死亡页面上。页面只显示调用方传入的标题和说明（语言 key），要确认的动作由 `GameEngine` 的 `ConfirmRequest` 记下，选 `是` 后执行。
+- 暂停菜单的 `MAIN MENU`、`SAVE & QUIT` 和死亡页面的 `SAVE & QUIT` 现在都先弹出确认页。确认保存并退出但保存失败时，回到原页面并显示保存失败。
+- 语言文件新增 `confirm` 分组（`confirm.yes`、`confirm.no`、标题、说明和提示）。
+- 全屏设置写入 `settings.json`（`GameSettings::fullscreen`），设置页切换后立即保存，下次启动自动恢复。
+
+### 调整
+
+- `SettingsStore::load()` 每个字段单独读取，缺少或类型错误的字段只影响它自己；旧的只有 `language` 的 `settings.json` 继续可用。以后加音量、按键等设置时，按 `settings_store.h` 注释里的三步添加。
+- 打开死亡页面的条件改为 `GameEngine::shouldOpenDefeatPage()`：检查整个页面栈里有没有死亡页面，死亡页面上叠着确认页时不会被重新打开。
+
+### 清理
+
+- `engine/game_event.h` 的注释不再提已删除的 `GameState`，改为对比 `AppState / LevelState`。
+- `tests/state_machine_test.cpp` 里沿用旧名字的别名 `GameStateManager / GameState` 改为 `TestStateMachine / AppState`。
+
 ## 2026-12-11：语言配置（中文 / 英文）
 
 ### 新增

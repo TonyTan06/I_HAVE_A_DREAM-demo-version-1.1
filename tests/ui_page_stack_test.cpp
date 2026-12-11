@@ -8,9 +8,9 @@
 
 namespace {
 
-constexpr std::array<UIPage, 6> ALL_PAGES{
+constexpr std::array<UIPage, 7> ALL_PAGES{
     UIPage::None, UIPage::MainMenu, UIPage::PauseMenu,
-    UIPage::Settings, UIPage::Results, UIPage::Defeat};
+    UIPage::Settings, UIPage::Results, UIPage::Defeat, UIPage::Confirm};
 
 } // namespace
 
@@ -21,11 +21,16 @@ TEST(UIPageTest, RootPagesAndPushRulesMatchTheDesign) {
     EXPECT_FALSE(isRootUIPage(UIPage::Settings));
     EXPECT_TRUE(isRootUIPage(UIPage::Results));
     EXPECT_TRUE(isRootUIPage(UIPage::Defeat));
+    EXPECT_FALSE(isRootUIPage(UIPage::Confirm));
 
     for (const UIPage parent : ALL_PAGES) {
         for (const UIPage child : ALL_PAGES) {
-            const bool expected = child == UIPage::Settings &&
-                (parent == UIPage::MainMenu || parent == UIPage::PauseMenu);
+            const bool expected =
+                (child == UIPage::Settings &&
+                 (parent == UIPage::MainMenu ||
+                  parent == UIPage::PauseMenu)) ||
+                (child == UIPage::Confirm &&
+                 (parent == UIPage::PauseMenu || parent == UIPage::Defeat));
             EXPECT_EQ(isAllowedUIPagePush(parent, child), expected)
                 << "parent " << static_cast<int>(parent)
                 << " child " << static_cast<int>(child);
@@ -33,10 +38,10 @@ TEST(UIPageTest, RootPagesAndPushRulesMatchTheDesign) {
     }
 }
 
-TEST(UIPageTest, OnlyPauseMenuAndSettingsCanBeCancelled) {
+TEST(UIPageTest, OnlyPauseMenuSettingsAndConfirmCanBeCancelled) {
     for (const UIPage page : ALL_PAGES) {
-        const bool expected =
-            page == UIPage::PauseMenu || page == UIPage::Settings;
+        const bool expected = page == UIPage::PauseMenu ||
+            page == UIPage::Settings || page == UIPage::Confirm;
         EXPECT_EQ(canCancelUIPage(page), expected)
             << "page " << static_cast<int>(page);
     }
@@ -163,4 +168,40 @@ TEST(PagePauseSyncTest, ReplacingPauseMenuReleasesOnlyItsOwnReason) {
     pages.open(UIPage::MainMenu); // 返回主菜单
     EXPECT_FALSE(pause.isPausedBy(PauseReason::PauseMenu));
     EXPECT_TRUE(pause.isPausedBy(PauseReason::SystemDialog));
+}
+
+TEST(UIPageStackTest, ConfirmStacksOnPauseMenuOrDefeatAndEscapeGoesBack) {
+    UIPageStack pages;
+    PauseController pause;
+    pages.addPageChangedListener(PauseFollowsPages{pause, pages});
+
+    ASSERT_TRUE(pages.open(UIPage::PauseMenu));
+    ASSERT_TRUE(pages.push(UIPage::Confirm));
+    EXPECT_EQ(pages.current(), UIPage::Confirm);
+    EXPECT_EQ(pages.parent(), UIPage::PauseMenu);
+    // 确认页打开期间暂停菜单仍在栈里，游戏保持暂停。
+    EXPECT_TRUE(pause.isPaused());
+    // 确认页上不能再叠确认页或设置页。
+    EXPECT_FALSE(pages.push(UIPage::Confirm));
+    EXPECT_FALSE(pages.push(UIPage::Settings));
+    EXPECT_TRUE(pages.cancel());
+    EXPECT_EQ(pages.current(), UIPage::PauseMenu);
+    EXPECT_TRUE(pause.isPaused());
+
+    ASSERT_TRUE(pages.open(UIPage::Defeat));
+    ASSERT_TRUE(pages.push(UIPage::Confirm));
+    EXPECT_TRUE(pages.cancel());
+    EXPECT_EQ(pages.current(), UIPage::Defeat);
+    // 死亡页面本身不能用 Esc 关闭。
+    EXPECT_FALSE(pages.cancel());
+}
+
+TEST(UIPageStackTest, ConfirmCannotOpenOnMainMenuSettingsOrGameplay) {
+    UIPageStack pages;
+    EXPECT_FALSE(pages.push(UIPage::Confirm));
+    ASSERT_TRUE(pages.open(UIPage::MainMenu));
+    EXPECT_FALSE(pages.push(UIPage::Confirm));
+    ASSERT_TRUE(pages.push(UIPage::Settings));
+    EXPECT_FALSE(pages.push(UIPage::Confirm));
+    EXPECT_FALSE(pages.open(UIPage::Confirm));
 }

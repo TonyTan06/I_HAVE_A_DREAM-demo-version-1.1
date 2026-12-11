@@ -19,7 +19,7 @@
    - `engine/pause_controller.*`：按 PauseReason 管理暂停，暂停期间 AppState 和 LevelState 保持不变。
    - Esc 和窗口失焦都会弹出暂停菜单（失焦暂时按 PauseMenu 处理，WindowFocusLost 只是预留）。
    - `scenes/level_state.h`：LevelState 由 GameScene 拥有，`startLevel()` 进入 InProgress，只有 InProgress 时才推进世界。
-   - 旧的 GameState / GameStateManager 已删除。
+   - 旧的 GameState / GameStateManager 已删除（`engine/game_event.h` 的注释和 `state_machine_test` 里的旧别名也已清理）。
 2. 实体层
    - `entities/life_state.h`：Alive → Dying → Dead → Alive。主角死亡演出 1 秒，敌人 0.5 秒。
    - `entities/movement_state.h`：Grounded / Rising / Falling，由物理每帧推导。
@@ -38,24 +38,32 @@
    - GameEngine 拥有一个页面栈，主菜单、暂停菜单、设置、死亡页面都由它管理；栈为空（UIPage::None）表示正在游玩。
    - 设置页抽成共用的 `engine/settings_menu.*`，从主菜单或暂停菜单进入，返回原页面。
    - 暂停跟随页面栈（`engine/page_pause_sync.h`）：栈里有暂停菜单时请求 PauseReason::PauseMenu，否则解除，不再手动 request / release。
-   - 暂停菜单新增 MAIN MENU：InGame → MainMenu，入口是 `GameEngine::returnToMainMenu()`。
+   - 暂停菜单新增 MAIN MENU：确认后 InGame → MainMenu，入口是 `GameEngine::returnToMainMenu()`。
    - 只有游玩中且没有打开任何页面时场景才推进（死亡页面不请求暂停，但同样不推进）。
 6. 语言配置（`localization/localization.*`、`rendering/ui_text.*`、`systems/settings_store.*`、`lang/*.json`）
    - 所有页面和 HUD 的文字改为语言 key，中文、英文两个语言文件；找不到的 key 先用英文，再显示 key 本身。
    - 当前语言不是状态机，只是 `GameEngine` 拥有的一个 `Localization`；切换语言不影响 AppState、暂停和页面栈，也不需要转换规则。
    - 设置页新增 LANGUAGE：在 `lang/` 里的语言之间循环，立即生效。
-   - 玩家设置 `GameSettings`（目前只有 `language`）由 `GameEngine` 拥有，启动时从 `settings.json` 读取，改动后立即写回；第一次启动用 `GameConfig::DEFAULT_LANGUAGE`（zh）。
+   - 玩家设置 `GameSettings`（`language`、`fullscreen`）由 `GameEngine` 拥有，启动时从 `settings.json` 读取，改动后立即写回；第一次启动用 `GameConfig::DEFAULT_LANGUAGE`（zh）、窗口模式。
    - 字体（Fusion Pixel 12px）按 16 加载才清晰，见 `ui_text.h` 的 `FONT_LOAD_SIZE` 注释。
-7. 测试场景（只是测试用，不是正式关卡）：一个近战敌人、一个远程敌人，带血条、冷却显示和 5 秒回血。
+7. 设置项状态（`systems/settings_store.*`）
+   - 全屏写进 `GameSettings::fullscreen` 和 `settings.json`：窗口创建后 `applyWindowSettings()` 按设置切换，设置页切换全屏后立即写回，重启后保持。
+   - 每个字段单独读取，缺字段或类型不对只影响该字段（旧的只有 `language` 的 settings.json 仍可用）。以后加音量、按键：`GameSettings` 加字段 → `settings_store.cpp` 的 `SETTINGS_KEYS`、`load()`、`save()` 各加一行 → 加测试。
+8. 确认页 UIPage::Confirm（`engine/confirm_menu.*`）
+   - 通用"是 / 否"页面，只能叠在 PauseMenu 或 Defeat 上；Esc = 否，回到下面的页面。打开时默认选中"否"，防止误按。
+   - 页面只显示调用方传入的标题和说明（语言 key），返回 Yes / No；要确认的动作由 GameEngine 的 `ConfirmRequest` 记下（目前有 ReturnToMainMenu、SaveAndExit），选"是"后在 `runConfirmedRequest()` 执行。
+   - 暂停菜单的 MAIN MENU、SAVE & QUIT 和死亡页面的 SAVE & QUIT 都先弹确认页。保存失败时回到原页面并显示保存失败。
+   - 死亡页面上叠着确认页时不会重复弹出死亡页面（`GameEngine::shouldOpenDefeatPage()` 检查整个栈）；暂停菜单的确认页打开时死亡，仍由死亡页面替换整个栈。
+9. 测试场景（只是测试用，不是正式关卡）：一个近战敌人、一个远程敌人，带血条、冷却显示和 5 秒回血。
 
 ### 已有接口但还没真正用上
 
 - LevelState::Victory：转换规则已写好，GameScene 收到 GameEvent::LevelCompleted 会进入 Victory，但目前没有任何地方发出 LevelCompleted（胜利条件未定）。
 - AppState：InGame → Loading 的转换规则已允许，但目前没有"切换关卡"的入口。
 - UIPage::Results：枚举和规则已加（根页面、不能用 Esc 关闭），还没有页面，GameEngine 遇到它时不更新、不绘制。
-- 返回主菜单 `GameEngine::returnToMainMenu()`：目前直接返回、不存档，场景保持原样，再次进入训练会接着上次的进度。
+- 返回主菜单 `GameEngine::returnToMainMenu()`：确认后返回、不存档，场景保持原样，再次进入训练会接着上次的进度。
 - PauseReason::WindowFocusLost、PauseReason::SystemDialog：枚举已预留，还没有地方请求。
-- `GameSettings`：目前只保存 `language`，全屏等其他设置还没有写进去。
+- `ConfirmRequest`：目前只有返回主菜单和保存并退出两种，以后有新的需要确认的操作（例如覆盖存档）时加一项即可。
 - LifeState::Dead → Alive：只在重开关卡时用于复活主角，还没有独立的复活流程（Respawning）。
 - ActionState::Hurt 对主角：规则已支持，主角血量大于 1 后才会用到。
 
@@ -63,16 +71,13 @@
 
 按建议顺序排列，每一步都只改状态和状态接口，具体玩法（敌人行为、关卡、存档内容）等设计确定后再接入。
 
-1. 小清理（很快）：`engine/game_event.h` 的注释还在提已删除的 GameState，改为对比 AppState / LevelState。
-2. 设置项状态补全：全屏现在只是窗口状态，重启后不记住。把 `fullscreen` 加进 `GameSettings`，启动时恢复；以后的音量、按键等设置也走同一个 `GameSettings` + `settings.json`。
-3. 确认页面 UIPage::Confirm：新增一个通用的"是 / 否"页面（只能叠在 PauseMenu、Defeat 上，Esc = 否），由调用方传入要确认的动作。先用在暂停菜单的 MAIN MENU 和 SAVE & QUIT 上。
-4. 返回主菜单时重置关卡：Scene 增加 `resetLevel()` 接口，LevelState 允许 InProgress → Preparing；`returnToMainMenu()` 在确认后调用它，再次进入训练从头开始。
-5. 读档的状态接口：Scene 增加 `loadFromSave()`，走 InGame → Loading → InGame；死亡页面的"继续"改为调用它（没有存档时仍然回出生点重开）。存档内容的读取（SaveGameStore::load）本身不在状态范围内。
-6. LevelState 胜利 → 结算页：加上 UIPage::Results 的页面骨架（先只有"返回主菜单 / 重开"），Victory 时打开；胜利条件本身等关卡设计。
-7. 暂停来源分开：PauseReason::WindowFocusLost（失焦自动暂停、回来自动继续，不弹菜单）和 SystemDialog（手柄断开）接上 request / release，暂停菜单只负责 PauseMenu 来源。
-8. Preparing 阶段计时：`LevelState::Preparing` 期间加开场倒计时的接口（时长 0 = 立刻开始），不改转换规则。
-9. 语言变化通知：给 `Localization` 加"语言变化"监听，以后有缓存文字的系统（对话框、提前排版的长文本）时再用。
-10. 等玩法设计后再做：EnemyAIState、AttackPhase（攻击前后摇）、主角 Hurt、GameplayMode、SkillState、ShadowState、TrapState、StatusEffect、SceneTransition、BossPhase、SaveState、Respawning。
+1. 返回主菜单时重置关卡：Scene 增加 `resetLevel()` 接口，LevelState 允许 InProgress → Preparing；`returnToMainMenu()` 在确认后调用它，再次进入训练从头开始。
+2. 读档的状态接口：Scene 增加 `loadFromSave()`，走 InGame → Loading → InGame；死亡页面的"继续"改为调用它（没有存档时仍然回出生点重开）。存档内容的读取（SaveGameStore::load）本身不在状态范围内。
+3. LevelState 胜利 → 结算页：加上 UIPage::Results 的页面骨架（先只有"返回主菜单 / 重开"），Victory 时打开；胜利条件本身等关卡设计。
+4. 暂停来源分开：PauseReason::WindowFocusLost（失焦自动暂停、回来自动继续，不弹菜单）和 SystemDialog（手柄断开）接上 request / release，暂停菜单只负责 PauseMenu 来源。
+5. Preparing 阶段计时：`LevelState::Preparing` 期间加开场倒计时的接口（时长 0 = 立刻开始），不改转换规则。
+6. 语言变化通知：给 `Localization` 加"语言变化"监听，以后有缓存文字的系统（对话框、提前排版的长文本）时再用。
+7. 等玩法设计后再做：EnemyAIState、AttackPhase（攻击前后摇）、主角 Hurt、GameplayMode、SkillState、ShadowState、TrapState、StatusEffect、SceneTransition、BossPhase、SaveState、Respawning。
 
 ## 状态设计
 
@@ -116,12 +121,13 @@
 - Settings（设置页面，可从主菜单或暂停菜单进入，返回原页面）
 - Results（显示关卡结果的结算页面）【以后，目前只有枚举】
 - Defeat（死亡页面：主角死亡演出结束后弹出，替换其他所有页面，不能用 Esc 关闭）
+- Confirm（通用"是 / 否"确认页：叠在 PauseMenu 或 Defeat 上，Esc = 否；要确认的动作由 GameEngine 记下）
 
 规则：
 
 - 根页面（MainMenu、PauseMenu、Results、Defeat）用 `open()` 打开，替换整个栈。
-- 子页面用 `push()` 叠在当前页面上，目前只有 Settings，只能叠在 MainMenu 或 PauseMenu 上。
-- `back()` 回到上一页；Esc 只对 PauseMenu（关闭并继续游戏）和 Settings（返回上一页）有效。
+- 子页面用 `push()` 叠在当前页面上：Settings 只能叠在 MainMenu 或 PauseMenu 上，Confirm 只能叠在 PauseMenu 或 Defeat 上。子页面上不能再叠子页面。
+- `back()` 回到上一页；Esc 只对 PauseMenu（关闭并继续游戏）、Settings（返回上一页）和 Confirm（选"否"，返回上一页）有效。
 - 最上层页面变化时通知监听者（UIPageChangedEvent）。
 - 只有 AppState 为 InGame、没有暂停、页面栈为空时场景才推进。
 

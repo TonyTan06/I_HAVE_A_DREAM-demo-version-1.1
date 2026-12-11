@@ -11,6 +11,7 @@
 GameEngine::GameEngine(std::unique_ptr<Scene> initialScene)
     : currentScene_(std::move(initialScene)),
       appState_(AppState::Booting),
+      pendingConfirm_(ConfirmRequest::None),
       uiText_(localization_),
       windowInitialized_(false),
       running_(false) {
@@ -35,6 +36,8 @@ int GameEngine::run() {
     }
 
     // 启动后先进入主页面，玩家选择"训练"后才加载场景。
+    loadSettings();
+    applyWindowSettings();
     loadLanguageResources();
     mainMenu_.loadAssets();
     appState_.transitionTo(AppState::MainMenu);
@@ -45,9 +48,10 @@ int GameEngine::run() {
         const float deltaTime = GetFrameTime();
         const bool inGame = appState_.getCurrentState() == AppState::InGame;
 
-        if (inGame && pages_.current() != UIPage::Defeat &&
-            currentScene_->isDefeated()) {
-            // 死亡页面优先：替换掉其他页面（包括暂停菜单）。
+        if (inGame && shouldOpenDefeatPage(appState_.getCurrentState(),
+                                           currentScene_->isDefeated(),
+                                           pages_)) {
+            // 死亡页面优先：替换掉其他页面（包括暂停菜单和它上面的确认页）。
             openDefeatPage();
         }
 
@@ -120,6 +124,12 @@ bool GameEngine::shouldUpdateScene(
         currentPage == UIPage::None;
 }
 
+bool GameEngine::shouldOpenDefeatPage(
+    AppState appState, bool sceneDefeated, const UIPageStack& pages) {
+    return appState == AppState::InGame && sceneDefeated &&
+        !pages.contains(UIPage::Defeat);
+}
+
 void GameEngine::openMainMenu() {
     mainMenu_.open();
     pages_.open(UIPage::MainMenu);
@@ -136,8 +146,29 @@ void GameEngine::openSettings() {
 }
 
 void GameEngine::openDefeatPage() {
+    pendingConfirm_ = ConfirmRequest::None;
     defeatMenu_.open();
     pages_.open(UIPage::Defeat);
+}
+
+void GameEngine::requestConfirm(ConfirmRequest request) {
+    if (request == ConfirmRequest::None) return;
+    if (!pages_.push(UIPage::Confirm)) return; // 只能叠在暂停菜单或死亡页面上
+
+    pendingConfirm_ = request;
+    switch (request) {
+        case ConfirmRequest::None:
+            return;
+        case ConfirmRequest::ReturnToMainMenu:
+            confirmMenu_.open(
+                "confirm.main_menu_title", "confirm.main_menu_message");
+            return;
+        case ConfirmRequest::SaveAndExit:
+            confirmMenu_.open(
+                "confirm.save_and_quit_title",
+                "confirm.save_and_quit_message");
+            return;
+    }
 }
 
 void GameEngine::updateCurrentPage(float deltaTime) {
@@ -160,6 +191,10 @@ void GameEngine::updateCurrentPage(float deltaTime) {
         case UIPage::Defeat:
             handleDefeatMenuAction(defeatMenu_.updateFromDevices(deltaTime));
             return;
+        case UIPage::Confirm:
+            handleConfirmMenuAction(
+                confirmMenu_.updateFromDevices(deltaTime));
+            return;
     }
 }
 
@@ -181,6 +216,9 @@ void GameEngine::drawPages() const {
                 break;
             case UIPage::Defeat:
                 defeatMenu_.draw(uiText_);
+                break;
+            case UIPage::Confirm:
+                confirmMenu_.draw(uiText_);
                 break;
         }
     }
@@ -231,14 +269,36 @@ bool GameEngine::initializeWindow() {
     return true;
 }
 
+void GameEngine::loadSettings() {
+    GameSettings defaults;
+    defaults.language = GameConfig::DEFAULT_LANGUAGE;
+    defaults.fullscreen = false;
+    settings_ = SettingsStore::load(
+        SettingsStore::getDefaultSettingsPath(), defaults);
+}
+
+void GameEngine::applyWindowSettings() {
+    if (settings_.fullscreen != IsWindowFullscreen()) {
+        ToggleFullscreen();
+    }
+}
+
+void GameEngine::saveSettings() const {
+    if (!SettingsStore::save(
+            SettingsStore::getDefaultSettingsPath(), settings_)) {
+        TraceLog(LOG_WARNING, "Could not save settings.json");
+    }
+}
+
+void GameEngine::toggleFullscreen() {
+    ToggleFullscreen();
+    settings_.fullscreen = IsWindowFullscreen();
+    saveSettings();
+}
+
 void GameEngine::loadLanguageResources() {
     languageDirectory_ = Localization::findLanguageDirectory();
     languages_ = Localization::listLanguages(languageDirectory_);
-
-    GameSettings defaults;
-    defaults.language = GameConfig::DEFAULT_LANGUAGE;
-    settings_ = SettingsStore::load(
-        SettingsStore::getDefaultSettingsPath(), defaults);
 
     if (!localization_.loadLanguage(languageDirectory_, settings_.language) &&
         !localization_.loadLanguage(
@@ -264,10 +324,7 @@ void GameEngine::switchToNextLanguage() {
     }
 
     settings_.language = nextCode;
-    if (!SettingsStore::save(
-            SettingsStore::getDefaultSettingsPath(), settings_)) {
-        TraceLog(LOG_WARNING, "Could not save settings.json");
-    }
+    saveSettings();
 }
 
 std::string GameEngine::getCurrentLanguageName() const {
@@ -295,12 +352,10 @@ void GameEngine::handlePauseMenuAction(PauseMenuAction action) {
             return;
         }
         case PauseMenuAction::SaveAndExit:
-            if (!saveAndExit()) {
-                pauseMenu_.showSaveResult(false);
-            }
+            requestConfirm(ConfirmRequest::SaveAndExit);
             return;
         case PauseMenuAction::ReturnToMainMenu:
-            returnToMainMenu();
+            requestConfirm(ConfirmRequest::ReturnToMainMenu);
             return;
     }
 }
@@ -310,7 +365,7 @@ void GameEngine::handleSettingsMenuAction(SettingsMenuAction action) {
         case SettingsMenuAction::None:
             return;
         case SettingsMenuAction::ToggleFullscreen:
-            ToggleFullscreen();
+            toggleFullscreen();
             return;
         case SettingsMenuAction::NextLanguage:
             switchToNextLanguage();
@@ -323,8 +378,8 @@ void GameEngine::handleSettingsMenuAction(SettingsMenuAction action) {
 }
 
 void GameEngine::returnToMainMenu() {
-    // 目前直接返回，不存档；场景保持原样，再次进入训练会接着上次的进度。
-    // 以后可在这里先叠一个确认页面（是否保存），或让场景放弃本关进度。
+    // 玩家已在确认页选"是"。目前不存档；场景保持原样，再次进入训练会接着上次的进度。
+    // 以后让场景放弃本关进度（重置关卡）也在这里接入。
     if (!appState_.transitionTo(AppState::MainMenu)) return;
     openMainMenu(); // 替换整个页面栈，暂停菜单关闭后自动解除暂停
 }
@@ -339,10 +394,52 @@ void GameEngine::handleDefeatMenuAction(DefeatMenuAction action) {
             }
             return;
         case DefeatMenuAction::SaveAndExit:
+            requestConfirm(ConfirmRequest::SaveAndExit);
+            return;
+    }
+}
+
+void GameEngine::handleConfirmMenuAction(ConfirmMenuAction action) {
+    switch (action) {
+        case ConfirmMenuAction::None:
+            return;
+        case ConfirmMenuAction::No:
+            pendingConfirm_ = ConfirmRequest::None;
+            pages_.back(); // 回到暂停菜单或死亡页面
+            return;
+        case ConfirmMenuAction::Yes: {
+            const ConfirmRequest request = pendingConfirm_;
+            pendingConfirm_ = ConfirmRequest::None;
+            runConfirmedRequest(request);
+            return;
+        }
+    }
+}
+
+void GameEngine::runConfirmedRequest(ConfirmRequest request) {
+    switch (request) {
+        case ConfirmRequest::None:
+            pages_.back();
+            return;
+        case ConfirmRequest::ReturnToMainMenu:
+            returnToMainMenu(); // 打开主菜单时整个页面栈（含确认页）被替换
+            return;
+        case ConfirmRequest::SaveAndExit:
             if (!saveAndExit()) {
-                defeatMenu_.showSaveFailed();
+                showSaveFailedOnCurrentPage();
             }
             return;
+    }
+}
+
+void GameEngine::showSaveFailedOnCurrentPage() {
+    if (pages_.current() == UIPage::Confirm) {
+        pages_.back();
+    }
+    if (pages_.current() == UIPage::PauseMenu) {
+        pauseMenu_.showSaveResult(false);
+    } else if (pages_.current() == UIPage::Defeat) {
+        defeatMenu_.showSaveFailed();
     }
 }
 

@@ -12,6 +12,30 @@ namespace {
 
 constexpr const char* SETTINGS_FILE_NAME = "settings.json";
 
+// settings.json 里的字段名。
+namespace SETTINGS_KEYS {
+constexpr const char* LANGUAGE = "language";
+constexpr const char* FULLSCREEN = "fullscreen";
+} // namespace SETTINGS_KEYS
+
+// 字段存在且是非空字符串时写入 value，否则保持原值。
+void readNonEmptyString(
+    const nlohmann::json& root, const char* key, std::string& value) {
+    const auto field = root.find(key);
+    if (field != root.end() && field->is_string() &&
+        !field->get<std::string>().empty()) {
+        value = field->get<std::string>();
+    }
+}
+
+// 字段存在且是 true / false 时写入 value，否则保持原值。
+void readBool(const nlohmann::json& root, const char* key, bool& value) {
+    const auto field = root.find(key);
+    if (field != root.end() && field->is_boolean()) {
+        value = field->get<bool>();
+    }
+}
+
 } // namespace
 
 std::filesystem::path SettingsStore::getDefaultSettingsPath() {
@@ -34,11 +58,9 @@ GameSettings SettingsStore::load(
         nlohmann::json::parse(buffer.str(), nullptr, false);
     if (root.is_discarded() || !root.is_object()) return settings;
 
-    const auto language = root.find("language");
-    if (language != root.end() && language->is_string() &&
-        !language->get<std::string>().empty()) {
-        settings.language = language->get<std::string>();
-    }
+    // 每个字段单独读取：一个字段缺失或类型错误不影响其他字段。
+    readNonEmptyString(root, SETTINGS_KEYS::LANGUAGE, settings.language);
+    readBool(root, SETTINGS_KEYS::FULLSCREEN, settings.fullscreen);
     return settings;
 }
 
@@ -53,7 +75,8 @@ bool SettingsStore::save(
     }
 
     nlohmann::json root = nlohmann::json::object();
-    root["language"] = settings.language;
+    root[SETTINGS_KEYS::LANGUAGE] = settings.language;
+    root[SETTINGS_KEYS::FULLSCREEN] = settings.fullscreen;
 
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     if (!file) return false;

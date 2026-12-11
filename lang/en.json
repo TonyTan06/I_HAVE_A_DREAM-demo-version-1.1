@@ -41,6 +41,15 @@
         "continue": "CONTINUE",
         "hint": "W/S or arrows: navigate    Enter: select"
     },
+    "confirm": {
+        "yes": "YES",
+        "no": "NO",
+        "main_menu_title": "RETURN TO MAIN MENU?",
+        "main_menu_message": "Progress is not saved automatically.",
+        "save_and_quit_title": "SAVE AND QUIT?",
+        "save_and_quit_message": "The game will close after saving.",
+        "hint": "A/D or arrows: choose    Enter / mouse: confirm    Esc: no"
+    },
     "hud": {
         "controls": "A/D or arrow keys: move    Space: jump    J: melee    K: ranged    U: defend    L: dodge       Esc: pause"
     }

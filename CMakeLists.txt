@@ -137,6 +137,7 @@ target_include_directories(game_domain PUBLIC
 # ============================================================
 
 add_library(game_app
+    src/engine/confirm_menu.cpp
     src/engine/defeat_menu.cpp
     src/engine/main_menu.cpp
     src/engine/game_engine.cpp

@@ -41,6 +41,15 @@
         "continue": "继续",
         "hint": "W/S 或方向键：选择    回车：确认"
     },
+    "confirm": {
+        "yes": "是",
+        "no": "否",
+        "main_menu_title": "返回主菜单？",
+        "main_menu_message": "进度不会自动保存。",
+        "save_and_quit_title": "保存并退出？",
+        "save_and_quit_message": "保存后游戏将会关闭。",
+        "hint": "A/D 或方向键：选择    回车 / 鼠标：确认    Esc：否"
+    },
     "hud": {
         "controls": "A/D 或方向键：移动    空格：跳跃    J：近战    K：远程    U：防御    L：闪避       Esc：暂停"
     }
