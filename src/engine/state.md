@@ -6,6 +6,7 @@
 - 【实体 PR】：已实现（MovementState、LifeState、ActionState，以及受击无敌）
 - 【主菜单】：已实现（AppState::MainMenu 接入主页面）
 - 【UIPage】：已实现（UIPage + UIPageStack 统一管理所有页面）
+- 【语言】：已实现（当前语言 + settings.json，不是状态机）
 - 【以后】：等对应功能出现时再实现
 
 ## 当前进度（2026-12-11）
@@ -39,9 +40,12 @@
    - 暂停跟随页面栈（`engine/page_pause_sync.h`）：栈里有暂停菜单时请求 PauseReason::PauseMenu，否则解除，不再手动 request / release。
    - 暂停菜单新增 MAIN MENU：InGame → MainMenu，入口是 `GameEngine::returnToMainMenu()`。
    - 只有游玩中且没有打开任何页面时场景才推进（死亡页面不请求暂停，但同样不推进）。
-6. 语言配置（`localization/localization.*`、`rendering/ui_text.*`、`lang/*.json`）
-   - 所有页面和 HUD 的文字改为语言 key，中文、英文两个语言文件；设置页新增 LANGUAGE，切换后写入 `settings.json`。
-   - 当前语言不是状态机，只是 `GameEngine` 拥有的一个 `Localization`；切换语言不影响 AppState、暂停和页面栈。
+6. 语言配置（`localization/localization.*`、`rendering/ui_text.*`、`systems/settings_store.*`、`lang/*.json`）
+   - 所有页面和 HUD 的文字改为语言 key，中文、英文两个语言文件；找不到的 key 先用英文，再显示 key 本身。
+   - 当前语言不是状态机，只是 `GameEngine` 拥有的一个 `Localization`；切换语言不影响 AppState、暂停和页面栈，也不需要转换规则。
+   - 设置页新增 LANGUAGE：在 `lang/` 里的语言之间循环，立即生效。
+   - 玩家设置 `GameSettings`（目前只有 `language`）由 `GameEngine` 拥有，启动时从 `settings.json` 读取，改动后立即写回；第一次启动用 `GameConfig::DEFAULT_LANGUAGE`（zh）。
+   - 字体（Fusion Pixel 12px）按 16 加载才清晰，见 `ui_text.h` 的 `FONT_LOAD_SIZE` 注释。
 7. 测试场景（只是测试用，不是正式关卡）：一个近战敌人、一个远程敌人，带血条、冷却显示和 5 秒回血。
 
 ### 已有接口但还没真正用上
@@ -51,26 +55,24 @@
 - UIPage::Results：枚举和规则已加（根页面、不能用 Esc 关闭），还没有页面，GameEngine 遇到它时不更新、不绘制。
 - 返回主菜单 `GameEngine::returnToMainMenu()`：目前直接返回、不存档，场景保持原样，再次进入训练会接着上次的进度。
 - PauseReason::WindowFocusLost、PauseReason::SystemDialog：枚举已预留，还没有地方请求。
+- `GameSettings`：目前只保存 `language`，全屏等其他设置还没有写进去。
 - LifeState::Dead → Alive：只在重开关卡时用于复活主角，还没有独立的复活流程（Respawning）。
 - ActionState::Hurt 对主角：规则已支持，主角血量大于 1 后才会用到。
 
 ## 未来要做（状态相关）
 
-按大致优先级排列。只涉及状态和状态接口，具体玩法（敌人行为、关卡、存档内容）等设计确定后再接入。
+按建议顺序排列，每一步都只改状态和状态接口，具体玩法（敌人行为、关卡、存档内容）等设计确定后再接入。
 
-1. 返回主菜单的后续流程：暂停菜单的 MAIN MENU 已接入。以后可在 `returnToMainMenu()` 里先叠一个确认页面（例如"是否保存"，新增 UIPage::Confirm 并允许叠在 PauseMenu 上），或让场景放弃本关进度（需要 Scene 增加重置接口，LevelState 允许 InProgress → Preparing）。死亡页面是否也加 MAIN MENU 待定。
-2. 存档读取的状态接口：死亡页面的"继续"现在是回出生点重开，以后改为"从上一存档点继续"，走 InGame → Loading → InGame。需要 Scene 增加读取存档的接口（目前 SaveGameStore 只有 save()，没有 load()）。
-3. LevelState 胜利：胜利条件确定后由 GameWorld 发出 LevelCompleted；同时决定 Victory 之后弹结算页面（UIPage::Results）还是进入下一关（Victory → Preparing）。
-4. Preparing 阶段：目前 `load()` 后立刻进入 InProgress。如果以后要开场倒计时或布置角色，在这里加计时，不需要改转换规则。
-5. 手柄断开暂停：接入手柄后，断开时 `request(PauseReason::SystemDialog)`，重连后 `release`，同时弹出提示。
-6. 失焦暂停与暂停菜单分开：如果以后希望失焦时不弹菜单、回来自动继续，改为请求 WindowFocusLost。
-7. EnemyAIState：敌人行为确定后再做，状态列表见下文，放在新的 `systems/enemy_ai_system`，与 ActionState 同时存在。
-8. 攻击前后摇：加入 AttackPhase（Windup / Active / Recovery）后，重新整理攻击、闪避、防御之间的打断规则。
-9. 主角 Hurt：主角血量大于 1 时启用，受击硬直期间不能做任何操作。
-10. UIPage 后续：结算页面（UIPage::Results）随胜利条件一起做；以后新增页面（确认框、存档列表、按键设置等）只需在 `ui_page.h` 加枚举和叠放规则。
-11. 其他【以后】状态：GameplayMode、SkillState、ShadowState、TrapState、StatusEffect、SceneTransition、BossPhase、SaveState、Respawning，等对应功能出现时再加。
-12. 语言切换事件：现在每帧绘制时直接查当前语言，不需要通知。以后如果有缓存文字的系统（例如对话框、提前排版的长文本），给 `Localization` 加"语言变化"监听。
-13. 小清理：`engine/game_event.h` 的注释还在提已删除的 GameState，改为对比 AppState / LevelState。
+1. 小清理（很快）：`engine/game_event.h` 的注释还在提已删除的 GameState，改为对比 AppState / LevelState。
+2. 设置项状态补全：全屏现在只是窗口状态，重启后不记住。把 `fullscreen` 加进 `GameSettings`，启动时恢复；以后的音量、按键等设置也走同一个 `GameSettings` + `settings.json`。
+3. 确认页面 UIPage::Confirm：新增一个通用的"是 / 否"页面（只能叠在 PauseMenu、Defeat 上，Esc = 否），由调用方传入要确认的动作。先用在暂停菜单的 MAIN MENU 和 SAVE & QUIT 上。
+4. 返回主菜单时重置关卡：Scene 增加 `resetLevel()` 接口，LevelState 允许 InProgress → Preparing；`returnToMainMenu()` 在确认后调用它，再次进入训练从头开始。
+5. 读档的状态接口：Scene 增加 `loadFromSave()`，走 InGame → Loading → InGame；死亡页面的"继续"改为调用它（没有存档时仍然回出生点重开）。存档内容的读取（SaveGameStore::load）本身不在状态范围内。
+6. LevelState 胜利 → 结算页：加上 UIPage::Results 的页面骨架（先只有"返回主菜单 / 重开"），Victory 时打开；胜利条件本身等关卡设计。
+7. 暂停来源分开：PauseReason::WindowFocusLost（失焦自动暂停、回来自动继续，不弹菜单）和 SystemDialog（手柄断开）接上 request / release，暂停菜单只负责 PauseMenu 来源。
+8. Preparing 阶段计时：`LevelState::Preparing` 期间加开场倒计时的接口（时长 0 = 立刻开始），不改转换规则。
+9. 语言变化通知：给 `Localization` 加"语言变化"监听，以后有缓存文字的系统（对话框、提前排版的长文本）时再用。
+10. 等玩法设计后再做：EnemyAIState、AttackPhase（攻击前后摇）、主角 Hurt、GameplayMode、SkillState、ShadowState、TrapState、StatusEffect、SceneTransition、BossPhase、SaveState、Respawning。
 
 ## 状态设计
 

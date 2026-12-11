@@ -22,6 +22,10 @@
 - 主页面、暂停菜单、死亡页面的提示信息改为保存语言 key（例如 `getVisibleFeedback()` 返回 `main_menu.level_select_coming_soon`）。
 - 测试 `ProjectLanguageFilesHaveSameKeysAsEnglish` 检查每个语言文件的 key 和 `en.json` 完全一致。
 
+### 修复
+
+- 像素字体发糊：raylib 的字号是行高（ascent - descent），这款字体行高是字大小的 16/12 倍，按 12 加载时字形被缩成 9 像素。现在按 `UiText::FONT_LOAD_SIZE = 16` 加载，字形正好落在 12×12 像素格上，绘制时只做整数倍放大（字高 12、24、36、48）。换字体时需要按新字体重新计算。
+
 ## 2026-12-11：UIPage 页面状态
 
 ### 新增
