@@ -4,9 +4,73 @@
 
 - 【引擎层 PR】：已实现（StateMachine<T>、AppState、PauseController、LevelState）
 - 【实体 PR】：已实现（MovementState、LifeState、ActionState，以及受击无敌）
+- 【主菜单】：已实现（AppState::MainMenu 接入主页面）
+- 【UIPage】：已实现（UIPage + UIPageStack 统一管理所有页面）
 - 【以后】：等对应功能出现时再实现
 
-### AppState（应用状态：整个程序当前所处的阶段）【引擎层 PR】
+## 当前进度（2026-12-11）
+
+### 已完成
+
+1. 引擎层
+   - `engine/state_machine.h`：通用 StateMachine<T>，带转换规则和状态变化监听。
+   - `engine/app_state.h`：AppState 由 GameEngine 拥有。启动流程为 Booting → MainMenu → Loading → InGame → Exiting。
+   - `engine/pause_controller.*`：按 PauseReason 管理暂停，暂停期间 AppState 和 LevelState 保持不变。
+   - Esc 和窗口失焦都会弹出暂停菜单（失焦暂时按 PauseMenu 处理，WindowFocusLost 只是预留）。
+   - `scenes/level_state.h`：LevelState 由 GameScene 拥有，`startLevel()` 进入 InProgress，只有 InProgress 时才推进世界。
+   - 旧的 GameState / GameStateManager 已删除。
+2. 实体层
+   - `entities/life_state.h`：Alive → Dying → Dead → Alive。主角死亡演出 1 秒，敌人 0.5 秒。
+   - `entities/movement_state.h`：Grounded / Rising / Falling，由物理每帧推导。
+   - `entities/action_state.h`：None / Attacking / Blocking / Dodging / Hurt，转换规则见下文表格。
+   - 所有动作计时都在角色自己身上，场景层的刀光计时已移除。
+   - 按住攻击自动连发（近战、远程都是）；闪避有冷却且必须重新按下；闪避可打断防御；闪避中按住防御，结束后直接防御；按住防御冷却好自动防御。
+   - 闪避、受击硬直期间无敌（`Character::isInvulnerable()`）。敌人受击硬直 0.3 秒；主角只有 1 滴血，不进入 Hurt。
+3. 死亡页面（`engine/defeat_menu.*`）
+   - 主角进入 Dead → GameWorld 发出 LevelFailed → LevelState 变为 Defeat → GameEngine 弹出死亡页面，不能用 Esc 关闭。
+   - 继续：暂时调用 `Scene::restartLevel()` 回出生点重开本关（Defeat → Preparing → InProgress）。
+   - 保存并退出：与暂停菜单的 SAVE & QUIT 相同。
+4. 主菜单（`engine/main_menu.*`）
+   - 启动后 AppState 进入 MainMenu。SELECT LEVEL（占位，提示 coming soon）、TRAINING（MainMenu → Loading → InGame，进入测试场景）、OPTIONS（目前只有全屏）、QUIT。
+   - 主菜单不响应暂停。
+5. UIPage（`engine/ui_page.h`、`engine/ui_page_stack.*`）
+   - GameEngine 拥有一个页面栈，主菜单、暂停菜单、设置、死亡页面都由它管理；栈为空（UIPage::None）表示正在游玩。
+   - 设置页抽成共用的 `engine/settings_menu.*`，从主菜单或暂停菜单进入，返回原页面。
+   - 暂停跟随页面栈（`engine/page_pause_sync.h`）：栈里有暂停菜单时请求 PauseReason::PauseMenu，否则解除，不再手动 request / release。
+   - 暂停菜单新增 MAIN MENU：InGame → MainMenu，入口是 `GameEngine::returnToMainMenu()`。
+   - 只有游玩中且没有打开任何页面时场景才推进（死亡页面不请求暂停，但同样不推进）。
+6. 测试场景（只是测试用，不是正式关卡）：一个近战敌人、一个远程敌人，带血条、冷却显示和 5 秒回血。
+
+### 已有接口但还没真正用上
+
+- LevelState::Victory：转换规则已写好，GameScene 收到 GameEvent::LevelCompleted 会进入 Victory，但目前没有任何地方发出 LevelCompleted（胜利条件未定）。
+- AppState：InGame → Loading 的转换规则已允许，但目前没有"切换关卡"的入口。
+- UIPage::Results：枚举和规则已加（根页面、不能用 Esc 关闭），还没有页面，GameEngine 遇到它时不更新、不绘制。
+- 返回主菜单 `GameEngine::returnToMainMenu()`：目前直接返回、不存档，场景保持原样，再次进入训练会接着上次的进度。
+- PauseReason::WindowFocusLost、PauseReason::SystemDialog：枚举已预留，还没有地方请求。
+- LifeState::Dead → Alive：只在重开关卡时用于复活主角，还没有独立的复活流程（Respawning）。
+- ActionState::Hurt 对主角：规则已支持，主角血量大于 1 后才会用到。
+
+## 未来要做（状态相关）
+
+按大致优先级排列。只涉及状态和状态接口，具体玩法（敌人行为、关卡、存档内容）等设计确定后再接入。
+
+1. 返回主菜单的后续流程：暂停菜单的 MAIN MENU 已接入。以后可在 `returnToMainMenu()` 里先叠一个确认页面（例如"是否保存"，新增 UIPage::Confirm 并允许叠在 PauseMenu 上），或让场景放弃本关进度（需要 Scene 增加重置接口，LevelState 允许 InProgress → Preparing）。死亡页面是否也加 MAIN MENU 待定。
+2. 存档读取的状态接口：死亡页面的"继续"现在是回出生点重开，以后改为"从上一存档点继续"，走 InGame → Loading → InGame。需要 Scene 增加读取存档的接口（目前 SaveGameStore 只有 save()，没有 load()）。
+3. LevelState 胜利：胜利条件确定后由 GameWorld 发出 LevelCompleted；同时决定 Victory 之后弹结算页面（UIPage::Results）还是进入下一关（Victory → Preparing）。
+4. Preparing 阶段：目前 `load()` 后立刻进入 InProgress。如果以后要开场倒计时或布置角色，在这里加计时，不需要改转换规则。
+5. 手柄断开暂停：接入手柄后，断开时 `request(PauseReason::SystemDialog)`，重连后 `release`，同时弹出提示。
+6. 失焦暂停与暂停菜单分开：如果以后希望失焦时不弹菜单、回来自动继续，改为请求 WindowFocusLost。
+7. EnemyAIState：敌人行为确定后再做，状态列表见下文，放在新的 `systems/enemy_ai_system`，与 ActionState 同时存在。
+8. 攻击前后摇：加入 AttackPhase（Windup / Active / Recovery）后，重新整理攻击、闪避、防御之间的打断规则。
+9. 主角 Hurt：主角血量大于 1 时启用，受击硬直期间不能做任何操作。
+10. UIPage 后续：结算页面（UIPage::Results）随胜利条件一起做；以后新增页面（确认框、存档列表、按键设置等）只需在 `ui_page.h` 加枚举和叠放规则。
+11. 其他【以后】状态：GameplayMode、SkillState、ShadowState、TrapState、StatusEffect、SceneTransition、BossPhase、SaveState、Respawning，等对应功能出现时再加。
+12. 小清理：`engine/game_event.h` 的注释还在提已删除的 GameState，改为对比 AppState / LevelState。
+
+## 状态设计
+
+### AppState（应用状态：整个程序当前所处的阶段）【引擎层 PR，MainMenu 随主菜单接入】
 
 - Booting（初始化窗口、引擎和基础系统）
 - MainMenu（主菜单）
@@ -38,13 +102,22 @@
 - WindowFocusLost（窗口失去焦点时请求暂停；目前失焦直接弹出暂停菜单，即按 PauseMenu 处理）
 - SystemDialog（控制器断开等系统提示请求暂停）
 
-### UIPage（界面页面：由界面管理，并保留返回原页面的关系）【以后】
+### UIPage（界面页面：由 GameEngine 的 UIPageStack 管理，并保留返回原页面的关系，`engine/ui_page.h`）【UIPage】
 
-- MainMenu（主菜单页面）
-- PauseMenu（暂停菜单页面）
-- Settings（设置页面，可从主菜单或暂停菜单进入）
-- Results（显示关卡结果的结算页面）
-- Defeat（死亡页面：主角死亡演出结束后弹出，不能用 Esc 关闭。已实现为 `engine/defeat_menu.h`，目前由 GameEngine 直接管理，引入 UIPage 后再并入）
+- None（没有页面：正在游玩，页面栈为空）
+- MainMenu（主菜单页面，AppState::MainMenu 时显示）
+- PauseMenu（暂停菜单页面：在栈里时请求 PauseReason::PauseMenu）
+- Settings（设置页面，可从主菜单或暂停菜单进入，返回原页面）
+- Results（显示关卡结果的结算页面）【以后，目前只有枚举】
+- Defeat（死亡页面：主角死亡演出结束后弹出，替换其他所有页面，不能用 Esc 关闭）
+
+规则：
+
+- 根页面（MainMenu、PauseMenu、Results、Defeat）用 `open()` 打开，替换整个栈。
+- 子页面用 `push()` 叠在当前页面上，目前只有 Settings，只能叠在 MainMenu 或 PauseMenu 上。
+- `back()` 回到上一页；Esc 只对 PauseMenu（关闭并继续游戏）和 Settings（返回上一页）有效。
+- 最上层页面变化时通知监听者（UIPageChangedEvent）。
+- 只有 AppState 为 InGame、没有暂停、页面栈为空时场景才推进。
 
 ### LifeState（实体生命状态：由各实体自己管理，`entities/life_state.h`）【实体 PR】
 

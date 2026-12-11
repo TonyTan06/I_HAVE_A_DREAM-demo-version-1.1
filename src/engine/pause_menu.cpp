@@ -8,42 +8,34 @@
 
 namespace {
 
-constexpr int MAIN_OPTION_COUNT = 4;
-constexpr int SETTINGS_OPTION_COUNT = 2;
 constexpr float PANEL_WIDTH = 480.0F;
-constexpr float MAIN_PANEL_HEIGHT = 360.0F;
-constexpr float SETTINGS_PANEL_HEIGHT = 280.0F;
+constexpr float PANEL_HEIGHT = 380.0F;
 constexpr float BUTTON_WIDTH = 360.0F;
-constexpr float BUTTON_HEIGHT = 48.0F;
-constexpr float BUTTON_GAP = 12.0F;
+constexpr float BUTTON_HEIGHT = 42.0F;
+constexpr float BUTTON_GAP = 10.0F;
 constexpr float FEEDBACK_LIFETIME = 2.5F;
 
-const std::array<const char*, MAIN_OPTION_COUNT> MAIN_OPTION_LABELS{
+const std::array<const char*, PauseMenu::OPTION_COUNT> OPTION_LABELS{
     "RESUME",
     "SETTINGS",
     "SAVE",
+    "MAIN MENU",
     "SAVE & QUIT"};
 
-Rectangle getPanelRectangle(PauseMenuPage page) {
-    const float panelHeight = page == PauseMenuPage::Main
-        ? MAIN_PANEL_HEIGHT
-        : SETTINGS_PANEL_HEIGHT;
+Rectangle getPanelRectangle() {
     return Rectangle{
         (static_cast<float>(GetScreenWidth()) - PANEL_WIDTH) / 2.0F,
-        (static_cast<float>(GetScreenHeight()) - panelHeight) / 2.0F,
+        (static_cast<float>(GetScreenHeight()) - PANEL_HEIGHT) / 2.0F,
         PANEL_WIDTH,
-        panelHeight};
+        PANEL_HEIGHT};
 }
 
-Rectangle getOptionRectangle(PauseMenuPage page, int optionIndex) {
-    const Rectangle panel = getPanelRectangle(page);
-    const int optionCount = page == PauseMenuPage::Main
-        ? MAIN_OPTION_COUNT
-        : SETTINGS_OPTION_COUNT;
-    const float optionsHeight =
-        optionCount * BUTTON_HEIGHT + (optionCount - 1) * BUTTON_GAP;
+Rectangle getOptionRectangle(int optionIndex) {
+    const Rectangle panel = getPanelRectangle();
+    const float optionsHeight = PauseMenu::OPTION_COUNT * BUTTON_HEIGHT +
+        (PauseMenu::OPTION_COUNT - 1) * BUTTON_GAP;
     const float firstOptionY =
-        panel.y + (panel.height - optionsHeight) / 2.0F + 24.0F;
+        panel.y + (panel.height - optionsHeight) / 2.0F + 16.0F;
     return Rectangle{
         panel.x + (panel.width - BUTTON_WIDTH) / 2.0F,
         firstOptionY + optionIndex * (BUTTON_HEIGHT + BUTTON_GAP),
@@ -51,14 +43,11 @@ Rectangle getOptionRectangle(PauseMenuPage page, int optionIndex) {
         BUTTON_HEIGHT};
 }
 
-int hitTestOption(PauseMenuPage page, float mouseX, float mouseY) {
-    const int optionCount = page == PauseMenuPage::Main
-        ? MAIN_OPTION_COUNT
-        : SETTINGS_OPTION_COUNT;
-    for (int optionIndex = 0; optionIndex < optionCount; ++optionIndex) {
+int hitTestOption(float mouseX, float mouseY) {
+    for (int optionIndex = 0; optionIndex < PauseMenu::OPTION_COUNT;
+         ++optionIndex) {
         if (CheckCollisionPointRec(
-                Vector2{mouseX, mouseY},
-                getOptionRectangle(page, optionIndex))) {
+                Vector2{mouseX, mouseY}, getOptionRectangle(optionIndex))) {
             return optionIndex;
         }
     }
@@ -79,8 +68,7 @@ void drawCenteredText(
 } // namespace
 
 PauseMenu::PauseMenu()
-    : page_(PauseMenuPage::Main),
-      selectedOptionIndex_(0),
+    : selectedOptionIndex_(0),
       feedbackRemainingTime_(0.0F),
       feedbackIsSuccess_(false),
       previousMouseX_(0.0F),
@@ -89,7 +77,6 @@ PauseMenu::PauseMenu()
 }
 
 void PauseMenu::open() {
-    page_ = PauseMenuPage::Main;
     selectedOptionIndex_ = 0;
     feedbackMessage_.clear();
     feedbackRemainingTime_ = 0.0F;
@@ -112,11 +99,11 @@ PauseMenuAction PauseMenu::updateFromDevices(float deltaTime) {
         IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
     if (mouseMoved) {
         input.hoveredOption =
-            hitTestOption(page_, mousePosition.x, mousePosition.y);
+            hitTestOption(mousePosition.x, mousePosition.y);
     }
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         input.activatedOption =
-            hitTestOption(page_, mousePosition.x, mousePosition.y);
+            hitTestOption(mousePosition.x, mousePosition.y);
     }
 
     previousMouseX_ = mousePosition.x;
@@ -130,16 +117,9 @@ PauseMenuAction PauseMenu::handleInput(
     feedbackRemainingTime_ =
         std::max(0.0F, feedbackRemainingTime_ - deltaTime);
 
-    if (input.cancelPressed) {
-        if (page_ == PauseMenuPage::Settings) {
-            page_ = PauseMenuPage::Main;
-            selectedOptionIndex_ = 1;
-            return PauseMenuAction::None;
-        }
-        return PauseMenuAction::Resume;
-    }
+    if (input.cancelPressed) return PauseMenuAction::Resume;
 
-    const int optionCount = getOptionCount();
+    const int optionCount = OPTION_COUNT;
     if (input.hoveredOption >= 0 && input.hoveredOption < optionCount) {
         selectedOptionIndex_ = input.hoveredOption;
     }
@@ -162,26 +142,25 @@ PauseMenuAction PauseMenu::handleInput(
     return PauseMenuAction::None;
 }
 
-void PauseMenu::draw(bool isFullscreen) const {
+void PauseMenu::draw() const {
     DrawRectangle(
         0, 0, GetScreenWidth(), GetScreenHeight(),
         Color{0, 0, 0, 165});
 
-    const Rectangle panel = getPanelRectangle(page_);
+    const Rectangle panel = getPanelRectangle();
     DrawRectangleRounded(panel, 0.08F, 8, Color{28, 34, 46, 245});
     DrawRectangleRoundedLinesEx(
         panel, 0.08F, 8, 2.0F, Color{116, 198, 255, 255});
 
     drawCenteredText(
-        page_ == PauseMenuPage::Main ? "PAUSED" : "SETTINGS",
-        static_cast<int>(panel.y + 24.0F),
+        "PAUSED",
+        static_cast<int>(panel.y + 20.0F),
         32,
         RAYWHITE);
 
-    for (int optionIndex = 0; optionIndex < getOptionCount(); ++optionIndex) {
+    for (int optionIndex = 0; optionIndex < OPTION_COUNT; ++optionIndex) {
         const bool selected = optionIndex == selectedOptionIndex_;
-        const Rectangle optionRectangle =
-            getOptionRectangle(page_, optionIndex);
+        const Rectangle optionRectangle = getOptionRectangle(optionIndex);
         DrawRectangleRounded(
             optionRectangle,
             0.14F,
@@ -196,22 +175,15 @@ void PauseMenu::draw(bool isFullscreen) const {
             selected ? 2.0F : 1.0F,
             selected ? SKYBLUE : Color{86, 96, 112, 255});
 
-        std::string label;
-        if (page_ == PauseMenuPage::Main) {
-            label = MAIN_OPTION_LABELS[static_cast<std::size_t>(optionIndex)];
-        } else if (optionIndex == 0) {
-            label = std::string("FULLSCREEN: ") +
-                (isFullscreen ? "ON" : "OFF");
-        } else {
-            label = "BACK";
-        }
-        const int labelWidth = MeasureText(label.c_str(), 22);
+        const char* label =
+            OPTION_LABELS[static_cast<std::size_t>(optionIndex)];
+        const int labelWidth = MeasureText(label, 22);
         DrawText(
-            label.c_str(),
+            label,
             static_cast<int>(
                 optionRectangle.x +
                 (optionRectangle.width - labelWidth) / 2.0F),
-            static_cast<int>(optionRectangle.y + 13.0F),
+            static_cast<int>(optionRectangle.y + 10.0F),
             22,
             selected ? WHITE : LIGHTGRAY);
     }
@@ -219,13 +191,13 @@ void PauseMenu::draw(bool isFullscreen) const {
     if (feedbackRemainingTime_ > 0.0F && !feedbackMessage_.empty()) {
         drawCenteredText(
             feedbackMessage_,
-            static_cast<int>(panel.y + panel.height - 30.0F),
+            static_cast<int>(panel.y + panel.height - 26.0F),
             18,
             feedbackIsSuccess_ ? GREEN : ORANGE);
     }
 
     drawCenteredText(
-        "W/S or arrows: navigate    Enter: select    Esc: back",
+        "W/S or arrows: navigate    Enter / mouse: select    Esc: resume",
         GetScreenHeight() - 30,
         16,
         LIGHTGRAY);
@@ -239,41 +211,21 @@ void PauseMenu::showSaveResult(bool success) {
     feedbackRemainingTime_ = FEEDBACK_LIFETIME;
 }
 
-PauseMenuPage PauseMenu::getPage() const {
-    return page_;
-}
-
 int PauseMenu::getSelectedOptionIndex() const {
     return selectedOptionIndex_;
 }
 
-int PauseMenu::getOptionCount() const {
-    return page_ == PauseMenuPage::Main
-        ? MAIN_OPTION_COUNT
-        : SETTINGS_OPTION_COUNT;
-}
-
-PauseMenuAction PauseMenu::activateSelectedOption() {
-    if (page_ == PauseMenuPage::Settings) {
-        if (selectedOptionIndex_ == 0) {
-            return PauseMenuAction::ToggleFullscreen;
-        }
-
-        page_ = PauseMenuPage::Main;
-        selectedOptionIndex_ = 1;
-        return PauseMenuAction::None;
-    }
-
+PauseMenuAction PauseMenu::activateSelectedOption() const {
     switch (selectedOptionIndex_) {
         case 0:
             return PauseMenuAction::Resume;
         case 1:
-            page_ = PauseMenuPage::Settings;
-            selectedOptionIndex_ = 0;
-            return PauseMenuAction::None;
+            return PauseMenuAction::OpenSettings;
         case 2:
             return PauseMenuAction::Save;
         case 3:
+            return PauseMenuAction::ReturnToMainMenu;
+        case 4:
             return PauseMenuAction::SaveAndExit;
         default:
             return PauseMenuAction::None;

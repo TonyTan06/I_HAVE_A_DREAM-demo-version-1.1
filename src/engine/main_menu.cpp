@@ -17,7 +17,7 @@ constexpr float FEEDBACK_LIFETIME = 2.0F;
 const std::array<const char*, MainMenu::MAIN_OPTION_COUNT> MAIN_OPTION_LABELS{
     "SELECT LEVEL",
     "TRAINING",
-    "OPTIONS",
+    "SETTINGS",
     "QUIT GAME"};
 
 Rectangle getOptionRectangle(int optionIndex) {
@@ -46,8 +46,7 @@ void drawCenteredText(const char* text, int y, int fontSize, Color color) {
 } // namespace
 
 MainMenu::MainMenu()
-    : page_(MainMenuPage::Main),
-      selectedOptionIndex_(0),
+    : selectedOptionIndex_(0),
       feedbackRemainingTime_(0.0F),
       previousMouseX_(0.0F),
       previousMouseY_(0.0F),
@@ -82,7 +81,6 @@ void MainMenu::unloadAssets() {
 }
 
 void MainMenu::open() {
-    page_ = MainMenuPage::Main;
     selectedOptionIndex_ = 0;
     feedbackMessage_.clear();
     feedbackRemainingTime_ = 0.0F;
@@ -103,11 +101,11 @@ MainMenuAction MainMenu::updateFromDevices(float deltaTime) {
         IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
     if (mouseMoved) {
         input.hoveredOption = hitTestOption(
-            getOptionCount(), mousePosition.x, mousePosition.y);
+            MAIN_OPTION_COUNT, mousePosition.x, mousePosition.y);
     }
     if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT)) {
         input.activatedOption = hitTestOption(
-            getOptionCount(), mousePosition.x, mousePosition.y);
+            MAIN_OPTION_COUNT, mousePosition.x, mousePosition.y);
     }
 
     previousMouseX_ = mousePosition.x;
@@ -121,16 +119,10 @@ MainMenuAction MainMenu::handleInput(
     feedbackRemainingTime_ =
         std::max(0.0F, feedbackRemainingTime_ - deltaTime);
 
-    if (input.cancelPressed) {
-        // 选项页按 Esc 回到主页面；主页面按 Esc 不做任何事。
-        if (page_ == MainMenuPage::Options) {
-            page_ = MainMenuPage::Main;
-            selectedOptionIndex_ = 2;
-        }
-        return MainMenuAction::None;
-    }
+    // 主菜单是最底层页面，按 Esc 不做任何事（见 canCancelUIPage）。
+    if (input.cancelPressed) return MainMenuAction::None;
 
-    const int optionCount = getOptionCount();
+    const int optionCount = MAIN_OPTION_COUNT;
     if (input.hoveredOption >= 0 && input.hoveredOption < optionCount) {
         selectedOptionIndex_ = input.hoveredOption;
     }
@@ -152,15 +144,12 @@ MainMenuAction MainMenu::handleInput(
     return MainMenuAction::None;
 }
 
-void MainMenu::draw(bool isFullscreen) const {
+void MainMenu::draw() const {
     drawBackground();
 
     drawCenteredText("I Have A Dream", 48, 48, RAYWHITE);
-    if (page_ == MainMenuPage::Options) {
-        drawCenteredText("OPTIONS", 104, 22, LIGHTGRAY);
-    }
 
-    for (int optionIndex = 0; optionIndex < getOptionCount(); ++optionIndex) {
+    for (int optionIndex = 0; optionIndex < MAIN_OPTION_COUNT; ++optionIndex) {
         const bool selected = optionIndex == selectedOptionIndex_;
         const Rectangle optionRectangle = getOptionRectangle(optionIndex);
         // 按钮占位：纯色圆角矩形，以后可以换成按钮贴图。
@@ -171,17 +160,11 @@ void MainMenu::draw(bool isFullscreen) const {
             optionRectangle, 0.14F, 6, selected ? 2.0F : 1.0F,
             selected ? SKYBLUE : Color{86, 96, 112, 255});
 
-        std::string label;
-        if (page_ == MainMenuPage::Main) {
-            label = MAIN_OPTION_LABELS[static_cast<std::size_t>(optionIndex)];
-        } else if (optionIndex == 0) {
-            label = std::string("FULLSCREEN: ") + (isFullscreen ? "ON" : "OFF");
-        } else {
-            label = "BACK";
-        }
-        const int labelWidth = MeasureText(label.c_str(), 22);
+        const char* label =
+            MAIN_OPTION_LABELS[static_cast<std::size_t>(optionIndex)];
+        const int labelWidth = MeasureText(label, 22);
         DrawText(
-            label.c_str(),
+            label,
             static_cast<int>(
                 optionRectangle.x + (optionRectangle.width - labelWidth) / 2.0F),
             static_cast<int>(optionRectangle.y + 13.0F),
@@ -194,12 +177,8 @@ void MainMenu::draw(bool isFullscreen) const {
             feedbackMessage_.c_str(), GetScreenHeight() - 56, 18, ORANGE);
     }
     drawCenteredText(
-        "W/S or arrows: navigate    Enter / mouse: select    Esc: back",
+        "W/S or arrows: navigate    Enter / mouse: select",
         GetScreenHeight() - 30, 16, LIGHTGRAY);
-}
-
-MainMenuPage MainMenu::getPage() const {
-    return page_;
 }
 
 int MainMenu::getSelectedOptionIndex() const {
@@ -210,26 +189,12 @@ bool MainMenu::hasBackgroundImage() const {
     return backgroundLoaded_;
 }
 
-int MainMenu::getOptionCount() const {
-    return page_ == MainMenuPage::Main
-        ? MAIN_OPTION_COUNT
-        : OPTIONS_OPTION_COUNT;
-}
-
 std::string MainMenu::getVisibleFeedback() const {
     if (feedbackRemainingTime_ <= 0.0F) return std::string();
     return feedbackMessage_;
 }
 
 MainMenuAction MainMenu::activateSelectedOption() {
-    if (page_ == MainMenuPage::Options) {
-        if (selectedOptionIndex_ == 0) return MainMenuAction::ToggleFullscreen;
-
-        page_ = MainMenuPage::Main;
-        selectedOptionIndex_ = 2;
-        return MainMenuAction::None;
-    }
-
     switch (selectedOptionIndex_) {
         case 0:
             // 关卡选择还没有内容，先给一个提示，证明按钮能点。
@@ -239,9 +204,7 @@ MainMenuAction MainMenu::activateSelectedOption() {
         case 1:
             return MainMenuAction::StartTraining;
         case 2:
-            page_ = MainMenuPage::Options;
-            selectedOptionIndex_ = 0;
-            return MainMenuAction::None;
+            return MainMenuAction::OpenSettings;
         case 3:
             return MainMenuAction::Quit;
         default:

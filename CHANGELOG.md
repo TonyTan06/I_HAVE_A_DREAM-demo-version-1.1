@@ -5,6 +5,20 @@
 项目目前尚未创建正式的 Git Tag 或 GitHub Release，因此现阶段按照日期和开发阶段整理。
 较早的条目记录当时的实现；当前代码结构以最近的条目为准。
 
+## 2026-12-11：UIPage 页面状态
+
+### 新增
+
+- `UIPage`（`None`、`MainMenu`、`PauseMenu`、`Settings`、`Results`、`Defeat`）和页面栈 `UIPageStack`（`engine/ui_page_stack.h`）：根页面替换整个栈，设置页叠在主页面或暂停菜单上，返回时回到原页面；最上层页面变化时通知监听者。`Results` 只预留枚举和规则。
+- 共用设置页 `SettingsMenu`（`engine/settings_menu.h`），替换主页面的 Options 子页和暂停菜单的 Settings 子页。
+- 暂停菜单新增 `MAIN MENU`：`InGame → MainMenu`，入口为 `GameEngine::returnToMainMenu()`，以后的确认、存档提示在这里扩展。
+- `PauseFollowsPages`（`engine/page_pause_sync.h`）：页面栈中有暂停菜单时请求 `PauseReason::PauseMenu`，否则解除。
+
+### 调整
+
+- 主页面按钮 `OPTIONS` 改名 `SETTINGS`。
+- `GameEngine` 删除 `defeatMenuOpen_`，改为按当前页面更新和绘制；`shouldUpdateScene()` 增加当前页面参数，打开任何页面时场景都不推进。
+
 ## 2026-12-08：主页面
 
 ### 新增

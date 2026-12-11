@@ -5,6 +5,8 @@
 #include "engine/main_menu.h"
 #include "engine/pause_controller.h"
 #include "engine/pause_menu.h"
+#include "engine/settings_menu.h"
+#include "engine/ui_page_stack.h"
 
 #include <memory>
 
@@ -27,28 +29,44 @@ public:
     bool isPaused() const;
     // 外部系统可查询和订阅，但不能通过 GameEngine 返回值切换状态。
     const AppStateMachine& getAppStateMachine() const;
+    // 当前显示的页面；外部只能查询和订阅页面变化。
+    UIPage getCurrentPage() const;
+    const UIPageStack& getPageStack() const;
 
-    // 本帧是否推进场景：只有在游戏中且没有任何暂停来源时才更新。
-    static bool shouldUpdateScene(AppState appState, bool isPaused);
+    // 本帧是否推进场景：只有在游戏中、没有任何暂停来源、也没有打开页面时才更新。
+    static bool shouldUpdateScene(
+        AppState appState, bool isPaused, UIPage currentPage);
 
 private:
     std::unique_ptr<Scene> currentScene_;
     AppStateMachine appState_;
     PauseController pause_;
+    UIPageStack pages_;
     PauseMenu pauseMenu_;
     MainMenu mainMenu_;
+    SettingsMenu settingsMenu_;
     DefeatMenu defeatMenu_;
-    bool defeatMenuOpen_; // 当前场景失败后显示死亡页面，直到玩家选择继续或退出
     bool windowInitialized_;
     bool running_;
 
     bool initializeWindow();
+    void openMainMenu();
     void openPauseMenu();
+    void openSettings();
+    void openDefeatPage();
+    // 处理当前最上层页面本帧的输入。
+    void updateCurrentPage(float deltaTime);
+    // 从下到上绘制页面栈中的所有页面（例如暂停菜单之上的设置页）。
+    void drawPages() const;
     void handleMainMenuAction(MainMenuAction action);
     // 主页面"训练"：加载当前场景并进入游戏。
     void startScene();
     void handlePauseMenuAction(PauseMenuAction action);
+    void handleSettingsMenuAction(SettingsMenuAction action);
     void handleDefeatMenuAction(DefeatMenuAction action);
+    // 暂停菜单"返回主菜单"：InGame -> MainMenu。以后要加"是否保存"确认、
+    // 放弃本关进度等流程，都在这里扩展。
+    void returnToMainMenu();
     // 保存成功时结束主循环并返回 true；失败时保持运行。
     bool saveAndExit();
     void shutdown();

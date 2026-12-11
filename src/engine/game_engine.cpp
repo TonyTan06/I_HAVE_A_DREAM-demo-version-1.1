@@ -1,6 +1,7 @@
 #include "engine/game_engine.h"
 
 #include "engine/game_config.h"
+#include "engine/page_pause_sync.h"
 #include "engine/scene.h"
 #include "raylib.h"
 
@@ -10,9 +11,10 @@
 GameEngine::GameEngine(std::unique_ptr<Scene> initialScene)
     : currentScene_(std::move(initialScene)),
       appState_(AppState::Booting),
-      defeatMenuOpen_(false),
       windowInitialized_(false),
       running_(false) {
+    // 暂停菜单是否打开决定 PauseReason::PauseMenu，二者不会不同步。
+    pages_.addPageChangedListener(PauseFollowsPages{pause_, pages_});
 }
 
 GameEngine::~GameEngine() {
@@ -33,51 +35,40 @@ int GameEngine::run() {
 
     // 启动后先进入主页面，玩家选择"训练"后才加载场景。
     mainMenu_.loadAssets();
-    mainMenu_.open();
     appState_.transitionTo(AppState::MainMenu);
+    openMainMenu();
 
     running_ = true;
     while (running_ && !WindowShouldClose()) {
         const float deltaTime = GetFrameTime();
-        if (appState_.getCurrentState() == AppState::MainMenu) {
-            // 主页面不响应暂停：Esc 只在选项页里用于返回。
-            handleMainMenuAction(mainMenu_.updateFromDevices(deltaTime));
-            if (!running_) break;
+        const bool inGame = appState_.getCurrentState() == AppState::InGame;
 
-            BeginDrawing();
-            mainMenu_.draw(IsWindowFullscreen());
-            EndDrawing();
-            continue;
+        if (inGame && pages_.current() != UIPage::Defeat &&
+            currentScene_->isDefeated()) {
+            // 死亡页面优先：替换掉其他页面（包括暂停菜单）。
+            openDefeatPage();
         }
 
-        if (!defeatMenuOpen_ && currentScene_->isDefeated()) {
-            defeatMenu_.open();
-            defeatMenuOpen_ = true;
-        }
-
-        if (defeatMenuOpen_) {
-            // 死亡页面优先：此时不打开暂停菜单，也不推进场景。
-            handleDefeatMenuAction(defeatMenu_.updateFromDevices(deltaTime));
-        } else if (!pause_.isPaused() &&
+        if (inGame && pages_.isEmpty() &&
             (IsKeyPressed(KEY_ESCAPE) || !IsWindowFocused())) {
             // Esc 或窗口失焦都直接弹出暂停菜单，回到窗口后由玩家选择继续。
             openPauseMenu();
+        } else if (!pages_.isEmpty()) {
+            updateCurrentPage(deltaTime);
         } else if (shouldUpdateScene(appState_.getCurrentState(),
-                                     pause_.isPaused())) {
+                                     pause_.isPaused(), pages_.current())) {
             currentScene_->update(deltaTime);
-        } else if (pause_.isPausedBy(PauseReason::PauseMenu)) {
-            handlePauseMenuAction(pauseMenu_.updateFromDevices(deltaTime));
         }
 
         if (!running_) break;
 
         BeginDrawing();
-        currentScene_->draw();
-        if (defeatMenuOpen_) {
-            defeatMenu_.draw();
-        } else if (pause_.isPausedBy(PauseReason::PauseMenu)) {
-            pauseMenu_.draw(IsWindowFullscreen());
+        if (appState_.getCurrentState() == AppState::InGame) {
+            currentScene_->draw();
+        } else {
+            ClearBackground(BLACK);
         }
+        drawPages();
         EndDrawing();
     }
     running_ = false;
@@ -109,13 +100,83 @@ const AppStateMachine& GameEngine::getAppStateMachine() const {
     return appState_;
 }
 
-bool GameEngine::shouldUpdateScene(AppState appState, bool isPaused) {
-    return appState == AppState::InGame && !isPaused;
+UIPage GameEngine::getCurrentPage() const {
+    return pages_.current();
+}
+
+const UIPageStack& GameEngine::getPageStack() const {
+    return pages_;
+}
+
+bool GameEngine::shouldUpdateScene(
+    AppState appState, bool isPaused, UIPage currentPage) {
+    return appState == AppState::InGame && !isPaused &&
+        currentPage == UIPage::None;
+}
+
+void GameEngine::openMainMenu() {
+    mainMenu_.open();
+    pages_.open(UIPage::MainMenu);
 }
 
 void GameEngine::openPauseMenu() {
     pauseMenu_.open();
-    pause_.request(PauseReason::PauseMenu);
+    pages_.open(UIPage::PauseMenu);
+}
+
+void GameEngine::openSettings() {
+    if (!pages_.push(UIPage::Settings)) return;
+    settingsMenu_.open();
+}
+
+void GameEngine::openDefeatPage() {
+    defeatMenu_.open();
+    pages_.open(UIPage::Defeat);
+}
+
+void GameEngine::updateCurrentPage(float deltaTime) {
+    switch (pages_.current()) {
+        case UIPage::None:
+            return;
+        case UIPage::MainMenu:
+            handleMainMenuAction(mainMenu_.updateFromDevices(deltaTime));
+            return;
+        case UIPage::PauseMenu:
+            handlePauseMenuAction(pauseMenu_.updateFromDevices(deltaTime));
+            return;
+        case UIPage::Settings:
+            handleSettingsMenuAction(
+                settingsMenu_.updateFromDevices(deltaTime));
+            return;
+        case UIPage::Results:
+            // 预留：结算页面等胜利条件确定后再做。
+            return;
+        case UIPage::Defeat:
+            handleDefeatMenuAction(defeatMenu_.updateFromDevices(deltaTime));
+            return;
+    }
+}
+
+void GameEngine::drawPages() const {
+    for (const UIPage page : pages_.getPages()) {
+        switch (page) {
+            case UIPage::None:
+            case UIPage::Results:
+                break;
+            case UIPage::MainMenu:
+                mainMenu_.draw();
+                break;
+            case UIPage::PauseMenu:
+                pauseMenu_.draw();
+                break;
+            case UIPage::Settings:
+                settingsMenu_.draw(IsWindowFullscreen());
+                break;
+            case UIPage::Defeat:
+                defeatMenu_.draw();
+                break;
+        }
+    }
 }
 
 void GameEngine::handleMainMenuAction(MainMenuAction action) {
@@ -127,8 +188,8 @@ void GameEngine::handleMainMenuAction(MainMenuAction action) {
         case MainMenuAction::StartTraining:
             startScene();
             return;
-        case MainMenuAction::ToggleFullscreen:
-            ToggleFullscreen();
+        case MainMenuAction::OpenSettings:
+            openSettings();
             return;
         case MainMenuAction::Quit:
             running_ = false;
@@ -137,6 +198,7 @@ void GameEngine::handleMainMenuAction(MainMenuAction action) {
 }
 
 void GameEngine::startScene() {
+    pages_.closeAll();
     appState_.transitionTo(AppState::Loading);
     if (!currentScene_->load()) {
         TraceLog(
@@ -167,7 +229,10 @@ void GameEngine::handlePauseMenuAction(PauseMenuAction action) {
         case PauseMenuAction::None:
             return;
         case PauseMenuAction::Resume:
-            pause_.release(PauseReason::PauseMenu);
+            pages_.closeAll(); // 页面栈清空后自动解除 PauseReason::PauseMenu
+            return;
+        case PauseMenuAction::OpenSettings:
+            openSettings();
             return;
         case PauseMenuAction::Save: {
             const SceneSaveResult result = currentScene_->save();
@@ -179,10 +244,31 @@ void GameEngine::handlePauseMenuAction(PauseMenuAction action) {
                 pauseMenu_.showSaveResult(false);
             }
             return;
-        case PauseMenuAction::ToggleFullscreen:
-            ToggleFullscreen();
+        case PauseMenuAction::ReturnToMainMenu:
+            returnToMainMenu();
             return;
     }
+}
+
+void GameEngine::handleSettingsMenuAction(SettingsMenuAction action) {
+    switch (action) {
+        case SettingsMenuAction::None:
+            return;
+        case SettingsMenuAction::ToggleFullscreen:
+            ToggleFullscreen();
+            return;
+        case SettingsMenuAction::Back:
+            // 回到打开设置之前的页面（主菜单或暂停菜单）。
+            pages_.back();
+            return;
+    }
+}
+
+void GameEngine::returnToMainMenu() {
+    // 目前直接返回，不存档；场景保持原样，再次进入训练会接着上次的进度。
+    // 以后可在这里先叠一个确认页面（是否保存），或让场景放弃本关进度。
+    if (!appState_.transitionTo(AppState::MainMenu)) return;
+    openMainMenu(); // 替换整个页面栈，暂停菜单关闭后自动解除暂停
 }
 
 void GameEngine::handleDefeatMenuAction(DefeatMenuAction action) {
@@ -191,7 +277,7 @@ void GameEngine::handleDefeatMenuAction(DefeatMenuAction action) {
             return;
         case DefeatMenuAction::Continue:
             if (currentScene_->restartLevel()) {
-                defeatMenuOpen_ = false;
+                pages_.closeAll();
             }
             return;
         case DefeatMenuAction::SaveAndExit:
